@@ -586,15 +586,6 @@ type lldiv_t = struct {
 	rem  int64
 } /* stdlib.h:64:41 */
 
-func Xclosedir(tls *TLS, dir uintptr) int32 { /* closedir.c:6:5: */
-	if __ccgo_strace {
-		trc("tls=%v dir=%v, (%v:)", tls, dir, origin(2))
-	}
-	var ret int32 = Xclose(tls, (*DIR)(unsafe.Pointer(dir)).fd)
-	Xfree(tls, dir)
-	return ret
-}
-
 type mode_t = uint32 /* alltypes.h:152:18 */
 
 type iovec = struct {
@@ -625,55 +616,12 @@ type f_owner_ex = struct {
 
 type syscall_arg_t = int64 /* syscall.h:22:14 */
 
-func Xopendir(tls *TLS, name uintptr) uintptr { /* opendir.c:8:5: */
-	if __ccgo_strace {
-		trc("tls=%v name=%v, (%v:)", tls, name, origin(2))
-	}
-	panic(todo(""))
-	//	var fd int32
-	//	var dir uintptr
-	//
-	//	if AssignInt32(&fd, Xopen(tls, name, 00|0200000|02000000, 0)) < 0 {
-	//		return uintptr(0)
-	//	}
-	//	if !(int32(AssignUintptr(&dir, Xcalloc(tls, uint64(1), uint64(unsafe.Sizeof(DIR{}))))) != 0) {
-	//		X__syscall1(tls, int64(3), int64(fd))
-	//		return uintptr(0)
-	//	}
-	//	(*DIR)(unsafe.Pointer(dir)).fd = fd
-	//	return dir
-}
-
 type max_align_t = struct {
 	__ll int64
 	__ld float64
 } /* alltypes.h:41:54 */
 
 type dirstream_buf_alignment_check = [1]int8 /* readdir.c:7:14 */
-
-func Xreaddir(tls *TLS, dir uintptr) uintptr { /* readdir.c:10:15: */
-	if __ccgo_strace {
-		trc("tls=%v dir=%v, (%v:)", tls, dir, origin(2))
-	}
-	panic(todo(""))
-	//	var de uintptr
-	//
-	//	if (*DIR)(unsafe.Pointer(dir)).buf_pos >= (*DIR)(unsafe.Pointer(dir)).buf_end {
-	//		var len int32 = int32(X__syscall3(tls, int64(217), int64((*DIR)(unsafe.Pointer(dir)).fd), int64(dir+24), int64(unsafe.Sizeof([2048]int8{}))))
-	//		if len <= 0 {
-	//			if len < 0 && len != -2 {
-	//				*(*int32)(unsafe.Pointer(X___errno_location(tls))) = -len
-	//			}
-	//			return uintptr(0)
-	//		}
-	//		(*DIR)(unsafe.Pointer(dir)).buf_end = len
-	//		(*DIR)(unsafe.Pointer(dir)).buf_pos = 0
-	//	}
-	//	de = dir + 24 + uintptr((*DIR)(unsafe.Pointer(dir)).buf_pos)
-	//	*(*int32)(unsafe.Pointer(dir + 12)) += int32((*dirent)(unsafe.Pointer(de)).d_reclen)
-	//	(*DIR)(unsafe.Pointer(dir)).tell = (*dirent)(unsafe.Pointer(de)).d_off
-	//	return de
-}
 
 type uintptr_t = uint64 /* alltypes.h:55:24 */
 
@@ -7032,21 +6980,6 @@ func Xstrtok(tls *TLS, s uintptr, sep uintptr) uintptr { /* strtok.c:3:6: */
 
 var _sp uintptr /* strtok.c:5:14: */
 
-func X__ccgo_pthreadAttrGetDetachState(tls *TLS, a uintptr) int32 { /* pthread_attr_get.c:3:5: */
-	if __ccgo_strace {
-		trc("tls=%v a=%v, (%v:)", tls, a, origin(2))
-	}
-	return *(*int32)(unsafe.Pointer(a + 6*4))
-}
-
-func Xpthread_attr_getdetachstate(tls *TLS, a uintptr, state uintptr) int32 { /* pthread_attr_get.c:7:5: */
-	if __ccgo_strace {
-		trc("tls=%v a=%v state=%v, (%v:)", tls, a, state, origin(2))
-	}
-	*(*int32)(unsafe.Pointer(state)) = *(*int32)(unsafe.Pointer(a + 6*4))
-	return 0
-}
-
 //
 // int pthread_attr_getguardsize(const pthread_attr_t *restrict a, size_t *restrict size)
 // {
@@ -7128,13 +7061,6 @@ func Xpthread_attr_getdetachstate(tls *TLS, a uintptr, state uintptr) int32 { /*
 // 	return 0;
 // }
 
-func X__ccgo_pthreadMutexattrGettype(tls *TLS, a uintptr) int32 { /* pthread_attr_get.c:93:5: */
-	if __ccgo_strace {
-		trc("tls=%v a=%v, (%v:)", tls, a, origin(2))
-	}
-	return int32((*pthread_mutexattr_t)(unsafe.Pointer(a)).__attr & uint32(3))
-}
-
 // int pthread_mutexattr_gettype(const pthread_mutexattr_t *restrict a, int *restrict type)
 // {
 // 	*type = a->__attr & 3;
@@ -7147,24 +7073,6 @@ func X__ccgo_pthreadMutexattrGettype(tls *TLS, a uintptr) int32 { /* pthread_att
 // 	return 0;
 // }
 
-func Xpthread_attr_setdetachstate(tls *TLS, a uintptr, state int32) int32 { /* pthread_attr_setdetachstate.c:3:5: */
-	if __ccgo_strace {
-		trc("tls=%v a=%v state=%v, (%v:)", tls, a, state, origin(2))
-	}
-	if uint32(state) > 1 {
-		return 22
-	}
-	*(*int32)(unsafe.Pointer(a + 6*4)) = state
-	return 0
-}
-
-func X__ccgo_getMutexType(tls *TLS, m uintptr) int32 { /* pthread_mutex_lock.c:3:5: */
-	if __ccgo_strace {
-		trc("tls=%v m=%v, (%v:)", tls, m, origin(2))
-	}
-	return *(*int32)(unsafe.Pointer(m)) & 15
-}
-
 // int __pthread_mutex_lock(pthread_mutex_t *m)
 // {
 // 	if ((m->_m_type&15) == PTHREAD_MUTEX_NORMAL
@@ -7175,32 +7083,6 @@ func X__ccgo_getMutexType(tls *TLS, m uintptr) int32 { /* pthread_mutex_lock.c:3
 // }
 //
 // weak_alias(__pthread_mutex_lock, pthread_mutex_lock);
-
-func Xpthread_mutexattr_destroy(tls *TLS, a uintptr) int32 { /* pthread_mutexattr_destroy.c:3:5: */
-	if __ccgo_strace {
-		trc("tls=%v a=%v, (%v:)", tls, a, origin(2))
-	}
-	return 0
-}
-
-func Xpthread_mutexattr_init(tls *TLS, a uintptr) int32 { /* pthread_mutexattr_init.c:3:5: */
-	if __ccgo_strace {
-		trc("tls=%v a=%v, (%v:)", tls, a, origin(2))
-	}
-	*(*pthread_mutexattr_t)(unsafe.Pointer(a)) = pthread_mutexattr_t{}
-	return 0
-}
-
-func Xpthread_mutexattr_settype(tls *TLS, a uintptr, type1 int32) int32 { /* pthread_mutexattr_settype.c:3:5: */
-	if __ccgo_strace {
-		trc("tls=%v a=%v type1=%v, (%v:)", tls, a, type1, origin(2))
-	}
-	if uint32(type1) > uint32(2) {
-		return 22
-	}
-	(*pthread_mutexattr_t)(unsafe.Pointer(a)).__attr = (*pthread_mutexattr_t)(unsafe.Pointer(a)).__attr&Uint32FromInt32(CplInt32(3)) | uint32(type1)
-	return 0
-}
 
 func init() {
 	*(*uintptr)(unsafe.Pointer(uintptr(unsafe.Pointer(&ptable)) + 0)) = uintptr(unsafe.Pointer(&table)) + uintptr(128)*2 // __ctype_b_loc.c:36:45:

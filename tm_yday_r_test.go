@@ -2,9 +2,9 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// localtime_r is a stub on illumos and windows.
+// localtime_r is a stub on windows.
 
-//go:build !illumos && !windows
+//go:build !windows
 
 package libc // import "modernc.org/libc"
 
