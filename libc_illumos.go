@@ -54,8 +54,8 @@ var (
 
 type (
 	syscallErrno = unix.Errno
-	long         = int
-	ulong        = uint
+	long         = int64
+	ulong        = uint64
 )
 
 type file uintptr
@@ -477,8 +477,8 @@ func Xsetsockopt(t *TLS, sockfd, level, optname int32, optval uintptr, optlen so
 	return t.libcall32(&libc_ccgo_setsockopt, uintptr(sockfd), uintptr(level), uintptr(optname), optval, uintptr(optlen))
 }
 
-// int ioctl(int fd, unsigned long request, ...);
-func Xioctl(t *TLS, fd int32, request ulong, va uintptr) int32 {
+// int ioctl(int fd, int request, ...);
+func Xioctl(t *TLS, fd int32, request int32, va uintptr) int32 {
 	if __ccgo_strace {
 		trc("t=%v fd=%v request=%v va=%v, (%v:)", t, fd, request, va, origin(2))
 	}
@@ -1053,15 +1053,129 @@ func Xpclose(t *TLS, stream uintptr) int32 {
 	panic(todo(""))
 }
 
-var gai_strerrorBuf [100]byte
+// getaddrinfo, freeaddrinfo and gai_strerror are the system libc's. The musl
+// versions in musl_illumos_amd64.go were translated for the Linux ABI: struct
+// addrinfo has ai_addr and ai_canonname in the opposite order there, and the
+// SOCK_*, AI_* and EAI_* values differ.
+
+// int getaddrinfo(const char *node, const char *service, const struct addrinfo *hints, struct addrinfo **res);
+func Xgetaddrinfo(t *TLS, node, service, hints, res uintptr) int32 {
+	if __ccgo_strace {
+		trc("t=%v node=%v service=%v hints=%v res=%v, (%v:)", t, node, service, hints, res, origin(2))
+	}
+	r, err := libcall(&libc_ccgo_getaddrinfo, node, service, hints, res)
+	if int32(r) == netdb.EAI_SYSTEM {
+		t.setErrno(err)
+	}
+	return int32(r)
+}
+
+// void freeaddrinfo(struct addrinfo *res);
+func Xfreeaddrinfo(t *TLS, res uintptr) {
+	if __ccgo_strace {
+		trc("t=%v res=%v, (%v:)", t, res, origin(2))
+	}
+	libcall(&libc_ccgo_freeaddrinfo, res)
+}
 
 // const char *gai_strerror(int errcode);
 func Xgai_strerror(t *TLS, errcode int32) uintptr {
 	if __ccgo_strace {
 		trc("t=%v errcode=%v, (%v:)", t, errcode, origin(2))
 	}
-	copy(gai_strerrorBuf[:], fmt.Sprintf("gai error %d\x00", errcode))
-	return uintptr(unsafe.Pointer(&gai_strerrorBuf))
+	r, _ := libcall(&libc_ccgo_gai_strerror, uintptr(errcode))
+	return r
+}
+
+// const char *inet_ntop(int af, const void *src, char *dst, socklen_t size);
+//
+// The system inet_ntop and inet_pton, the musl ones in musl_illumos_amd64.go
+// know AF_INET6 by its Linux value.
+func Xinet_ntop(t *TLS, af int32, src, dst uintptr, size uint32) uintptr {
+	if __ccgo_strace {
+		trc("t=%v af=%v src=%v dst=%v size=%v, (%v:)", t, af, src, dst, size, origin(2))
+	}
+	r, err := libcall(&libc_ccgo_inet_ntop, uintptr(af), src, dst, uintptr(size))
+	if r == 0 {
+		t.setErrno(err)
+	}
+	return r
+}
+
+// int inet_pton(int af, const char *src, void *dst);
+func Xinet_pton(t *TLS, af int32, src, dst uintptr) int32 {
+	if __ccgo_strace {
+		trc("t=%v af=%v src=%v dst=%v, (%v:)", t, af, src, dst, origin(2))
+	}
+	r, err := libcall(&libc_ccgo_inet_pton, uintptr(af), src, dst)
+	if int32(r) < 0 {
+		t.setErrno(err)
+	}
+	return int32(r)
+}
+
+// int getnameinfo(const struct sockaddr *sa, socklen_t salen, char *host, socklen_t hostlen, char *serv, socklen_t servlen, int flags);
+//
+// The system getnameinfo has more arguments than syscall.sysvicall6 can pass.
+// This is musl's, with the address family, the flags and the results
+// translated between the illumos and the musl values. NI_NOFQDN and
+// NI_NUMERICSCOPE have no effect in musl.
+func Xgetnameinfo(t *TLS, sa uintptr, salen uint32, host uintptr, hostlen uint32, serv uintptr, servlen uint32, flags int32) int32 {
+	if __ccgo_strace {
+		trc("t=%v sa=%v salen=%v host=%v hostlen=%v serv=%v servlen=%v flags=%v, (%v:)", t, sa, salen, host, hostlen, serv, servlen, flags, origin(2))
+	}
+	const (
+		// <sys/socket.h> and <netdb.h> of musl
+		muslAF_INET6       = 10
+		muslNI_NUMERICHOST = 0x01
+		muslNI_NUMERICSERV = 0x02
+		muslNI_NAMEREQD    = 0x08
+		muslNI_DGRAM       = 0x10
+	)
+	if salen >= 2 && *(*uint16)(unsafe.Pointer(sa)) == socket.AF_INET6 {
+		// The part of struct sockaddr_in6 musl reads has the same layout
+		// on illumos, only the AF_INET6 value differs.
+		p := t.Alloc(int(salen))
+
+		defer t.Free(int(salen))
+
+		copy((*RawMem)(unsafe.Pointer(p))[:salen:salen], (*RawMem)(unsafe.Pointer(sa))[:salen:salen])
+		*(*uint16)(unsafe.Pointer(p)) = muslAF_INET6
+		sa = p
+	}
+	var mflags int32
+	for _, v := range []struct{ illumos, musl int32 }{
+		{netdb.NI_NUMERICHOST, muslNI_NUMERICHOST},
+		{netdb.NI_NUMERICSERV, muslNI_NUMERICSERV},
+		{netdb.NI_NAMEREQD, muslNI_NAMEREQD},
+		{netdb.NI_DGRAM, muslNI_DGRAM},
+	} {
+		if flags&v.illumos != 0 {
+			mflags |= v.musl
+		}
+	}
+	switch r := xgetnameinfo(t, sa, salen, host, hostlen, serv, servlen, mflags); r {
+	case 0:
+		return 0
+	case -1:
+		return netdb.EAI_BADFLAGS
+	case -2:
+		return netdb.EAI_NONAME
+	case -3:
+		return netdb.EAI_AGAIN
+	case -4:
+		return netdb.EAI_FAIL
+	case -6:
+		return netdb.EAI_FAMILY
+	case -10:
+		return netdb.EAI_MEMORY
+	case -11:
+		return netdb.EAI_SYSTEM
+	case -12:
+		return netdb.EAI_OVERFLOW
+	default:
+		return netdb.EAI_FAIL
+	}
 }
 
 // int tcgetattr(int fd, struct termios *termios_p);
@@ -1182,8 +1296,28 @@ func Xrealpath(t *TLS, path, resolved_path uintptr) uintptr {
 
 var inetNtoaBuf [len("255.255.255.255") + 1]byte
 
+// tin_addr is struct in_addr of <netinet/in.h> as ccgo/v4 translates it, so
+// that translated code can pass it by value. It must stay identical to the
+// generated type. in.In_addr is the ccgo/v3 rendering of the same union and
+// translated code cannot pass a Tin_addr as one.
+type tin_addr = struct {
+	FS_un struct {
+		FS_un_w [0]struct {
+			Fs_w1 uint16
+			Fs_w2 uint16
+		}
+		FS_addr [0]uint32
+		FS_un_b struct {
+			Fs_b1 uint8
+			Fs_b2 uint8
+			Fs_b3 uint8
+			Fs_b4 uint8
+		}
+	}
+}
+
 // char *inet_ntoa(struct in_addr in);
-func Xinet_ntoa(t *TLS, in1 in.In_addr) uintptr {
+func Xinet_ntoa(t *TLS, in1 tin_addr) uintptr {
 	if __ccgo_strace {
 		trc("t=%v in1=%v, (%v:)", t, in1, origin(2))
 	}
@@ -1206,7 +1340,19 @@ func Xabort(t *TLS) {
 	if dmesgs {
 		dmesg("%v:", origin(1))
 	}
-	Xsignal(t, signal.SIGABRT, signal.SIG_DFL)
+	// The process must die by SIGABRT, eg. SQLite's writecrash.test wants Tcl's
+	// exec to report "child killed: ...". Xsignal resets SIGABRT only in
+	// os/signal, the Go runtime's handler stays installed, catches the signal,
+	// prints a trace and exits with status 2. So reset it in the system libc,
+	// unblock it and raise it on the calling thread, where it is delivered
+	// before raise returns.
+	sa := t.Alloc(int(unsafe.Sizeof(signal.Sigaction{})))
+	*(*signal.Sigaction)(unsafe.Pointer(sa)) = signal.Sigaction{} // SIG_DFL
+	libcall(&libc_ccgo_sigaction, signal.SIGABRT, sa, 0)
+	set := sa + unsafe.Offsetof(signal.Sigaction{}.Fsa_mask)
+	(*signal.Sigset_t)(unsafe.Pointer(set)).F__sigbits[0] = 1 << (signal.SIGABRT - 1)
+	libcall(&libc_ccgo_sigprocmask, signal.SIG_UNBLOCK, set, 0)
+	libcall(&libc_ccgo_raise, signal.SIGABRT)
 	unix.Kill(unix.Getpid(), unix.Signal(signal.SIGABRT))
 	panic(todo("unrechable"))
 }
@@ -1496,6 +1642,24 @@ func Xrewinddir(t *TLS, dir uintptr) {
 		trc("t=%v dir=%v, (%v:)", t, dir, origin(2))
 	}
 	libcall(&libc_ccgo_rewinddir, dir)
+}
+
+// void seekdir(DIR *dirp, long loc);
+//
+// <dirent.h> defines rewinddir(dirp) as seekdir(dirp, 0L).
+func Xseekdir(t *TLS, dir uintptr, loc long) {
+	if __ccgo_strace {
+		trc("t=%v dir=%v loc=%v, (%v:)", t, dir, loc, origin(2))
+	}
+	libcall(&libc_ccgo_seekdir, dir, uintptr(loc))
+}
+
+// long telldir(DIR *dirp);
+func Xtelldir(t *TLS, dir uintptr) long {
+	if __ccgo_strace {
+		trc("t=%v dir=%v, (%v:)", t, dir, origin(2))
+	}
+	return long(t.libcall64(&libc_ccgo_telldir, dir))
 }
 
 func __syscall(r, _ uintptr, errno syscallErrno) long {
@@ -1866,6 +2030,77 @@ func Xgetchar(t *TLS) int32 {
 		trc("t=%v, (%v:)", t, origin(2))
 	}
 	return Xfgetc(t, Xstdin)
+}
+
+// void __assert_c99(const char *expr, const char *file, int line, const char *func);
+func X__assert_c99(t *TLS, expr, file uintptr, line int32, fn uintptr) {
+	if __ccgo_strace {
+		trc("t=%v expr=%v file=%v line=%v fn=%v, (%v:)", t, expr, file, line, fn, origin(2))
+	}
+	X__assert_fail(t, expr, file, uint32(line), fn)
+}
+
+// void __assert(const char *expr, const char *file, int line);
+func X__assert(t *TLS, expr, file uintptr, line int32) {
+	if __ccgo_strace {
+		trc("t=%v expr=%v file=%v line=%v, (%v:)", t, expr, file, line, origin(2))
+	}
+	X__assert_fail(t, expr, file, uint32(line), 0)
+}
+
+// void *_memset(void *s, int c, size_t n);
+//
+// <sys/select.h> defines FD_ZERO with _memset, the system libc's alias of
+// memset.
+func X_memset(t *TLS, s uintptr, c int32, n types.Size_t) uintptr {
+	if __ccgo_strace {
+		trc("t=%v s=%v c=%v n=%v, (%v:)", t, s, c, n, origin(2))
+	}
+	return Xmemset(t, s, c, n)
+}
+
+// The <ctype.h> classification functions not in musl_illumos_amd64.go. illumos
+// has no ctype macros, see <iso/ctype_iso.h>. These are musl's, for the C
+// locale.
+
+// int isblank(int c);
+func Xisblank(t *TLS, c int32) int32 {
+	if __ccgo_strace {
+		trc("t=%v c=%v, (%v:)", t, c, origin(2))
+	}
+	return Bool32(c == ' ' || c == '\t')
+}
+
+// int iscntrl(int c);
+func Xiscntrl(t *TLS, c int32) int32 {
+	if __ccgo_strace {
+		trc("t=%v c=%v, (%v:)", t, c, origin(2))
+	}
+	return Bool32(uint32(c) < 0x20 || c == 0x7f)
+}
+
+// int isgraph(int c);
+func Xisgraph(t *TLS, c int32) int32 {
+	if __ccgo_strace {
+		trc("t=%v c=%v, (%v:)", t, c, origin(2))
+	}
+	return Bool32(uint32(c)-0x21 < 0x5e)
+}
+
+// int ispunct(int c);
+func Xispunct(t *TLS, c int32) int32 {
+	if __ccgo_strace {
+		trc("t=%v c=%v, (%v:)", t, c, origin(2))
+	}
+	return Bool32(Xisgraph(t, c) != 0 && Xisalnum(t, c) == 0)
+}
+
+// int isspace(int c);
+func Xisspace(t *TLS, c int32) int32 {
+	if __ccgo_strace {
+		trc("t=%v c=%v, (%v:)", t, c, origin(2))
+	}
+	return Bool32(c == ' ' || uint32(c)-'\t' < 5)
 }
 
 // void uuid_copy(uuid_t dst, uuid_t src);

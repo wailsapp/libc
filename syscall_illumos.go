@@ -84,10 +84,13 @@ func (t *TLS) libcall64(fn *libcFunc, args ...uintptr) int64 {
 //go:cgo_import_dynamic libc_ccgo_fchownat fchownat "libc.so"
 //go:cgo_import_dynamic libc_ccgo_fcntl fcntl "libc.so"
 //go:cgo_import_dynamic libc_ccgo_fdatasync fdatasync "libc.so"
+//go:cgo_import_dynamic libc_ccgo_freeaddrinfo freeaddrinfo "libsocket.so"
 //go:cgo_import_dynamic libc_ccgo_fstat fstat "libc.so"
 //go:cgo_import_dynamic libc_ccgo_fstatvfs fstatvfs "libc.so"
 //go:cgo_import_dynamic libc_ccgo_fsync fsync "libc.so"
 //go:cgo_import_dynamic libc_ccgo_ftruncate ftruncate "libc.so"
+//go:cgo_import_dynamic libc_ccgo_gai_strerror gai_strerror "libsocket.so"
+//go:cgo_import_dynamic libc_ccgo_getaddrinfo getaddrinfo "libsocket.so"
 //go:cgo_import_dynamic libc_ccgo_getcwd getcwd "libc.so"
 //go:cgo_import_dynamic libc_ccgo_getpeername getpeername "libsocket.so"
 //go:cgo_import_dynamic libc_ccgo_getrandom getrandom "libc.so"
@@ -95,6 +98,8 @@ func (t *TLS) libcall64(fn *libcFunc, args ...uintptr) int64 {
 //go:cgo_import_dynamic libc_ccgo_getrusage getrusage "libc.so"
 //go:cgo_import_dynamic libc_ccgo_getsockname getsockname "libsocket.so"
 //go:cgo_import_dynamic libc_ccgo_getsockopt getsockopt "libsocket.so"
+//go:cgo_import_dynamic libc_ccgo_inet_ntop inet_ntop "libc.so"
+//go:cgo_import_dynamic libc_ccgo_inet_pton inet_pton "libc.so"
 //go:cgo_import_dynamic libc_ccgo_ioctl ioctl "libc.so"
 //go:cgo_import_dynamic libc_ccgo_link link "libc.so"
 //go:cgo_import_dynamic libc_ccgo_linkat linkat "libc.so"
@@ -115,6 +120,7 @@ func (t *TLS) libcall64(fn *libcFunc, args ...uintptr) int64 {
 //go:cgo_import_dynamic libc_ccgo_posix_fadvise posix_fadvise "libc.so"
 //go:cgo_import_dynamic libc_ccgo_pread pread "libc.so"
 //go:cgo_import_dynamic libc_ccgo_pwrite pwrite "libc.so"
+//go:cgo_import_dynamic libc_ccgo_raise raise "libc.so"
 //go:cgo_import_dynamic libc_ccgo_read read "libc.so"
 //go:cgo_import_dynamic libc_ccgo_readdir readdir "libc.so"
 //go:cgo_import_dynamic libc_ccgo_readlink readlink "libc.so"
@@ -127,12 +133,15 @@ func (t *TLS) libcall64(fn *libcFunc, args ...uintptr) int64 {
 //go:cgo_import_dynamic libc_ccgo_renameat renameat "libc.so"
 //go:cgo_import_dynamic libc_ccgo_rewinddir rewinddir "libc.so"
 //go:cgo_import_dynamic libc_ccgo_rmdir rmdir "libc.so"
+//go:cgo_import_dynamic libc_ccgo_seekdir seekdir "libc.so"
 //go:cgo_import_dynamic libc_ccgo_send send "libsocket.so"
 //go:cgo_import_dynamic libc_ccgo_sendmsg sendmsg "libsocket.so"
 //go:cgo_import_dynamic libc_ccgo_sendto sendto "libsocket.so"
 //go:cgo_import_dynamic libc_ccgo_setrlimit setrlimit "libc.so"
 //go:cgo_import_dynamic libc_ccgo_setsockopt setsockopt "libsocket.so"
 //go:cgo_import_dynamic libc_ccgo_shutdown shutdown "libsocket.so"
+//go:cgo_import_dynamic libc_ccgo_sigaction sigaction "libc.so"
+//go:cgo_import_dynamic libc_ccgo_sigprocmask sigprocmask "libc.so"
 //go:cgo_import_dynamic libc_ccgo_socket socket "libsocket.so"
 //go:cgo_import_dynamic libc_ccgo_stat stat "libc.so"
 //go:cgo_import_dynamic libc_ccgo_symlink symlink "libc.so"
@@ -140,6 +149,7 @@ func (t *TLS) libcall64(fn *libcFunc, args ...uintptr) int64 {
 //go:cgo_import_dynamic libc_ccgo_sysconf sysconf "libc.so"
 //go:cgo_import_dynamic libc_ccgo_tcgetattr tcgetattr "libc.so"
 //go:cgo_import_dynamic libc_ccgo_tcsetattr tcsetattr "libc.so"
+//go:cgo_import_dynamic libc_ccgo_telldir telldir "libc.so"
 //go:cgo_import_dynamic libc_ccgo_umask umask "libc.so"
 //go:cgo_import_dynamic libc_ccgo_uname uname "libc.so"
 //go:cgo_import_dynamic libc_ccgo_unlink unlink "libc.so"
@@ -176,10 +186,13 @@ func (t *TLS) libcall64(fn *libcFunc, args ...uintptr) int64 {
 //go:linkname libc_ccgo_fchownat libc_ccgo_fchownat
 //go:linkname libc_ccgo_fcntl libc_ccgo_fcntl
 //go:linkname libc_ccgo_fdatasync libc_ccgo_fdatasync
+//go:linkname libc_ccgo_freeaddrinfo libc_ccgo_freeaddrinfo
 //go:linkname libc_ccgo_fstat libc_ccgo_fstat
 //go:linkname libc_ccgo_fstatvfs libc_ccgo_fstatvfs
 //go:linkname libc_ccgo_fsync libc_ccgo_fsync
 //go:linkname libc_ccgo_ftruncate libc_ccgo_ftruncate
+//go:linkname libc_ccgo_gai_strerror libc_ccgo_gai_strerror
+//go:linkname libc_ccgo_getaddrinfo libc_ccgo_getaddrinfo
 //go:linkname libc_ccgo_getcwd libc_ccgo_getcwd
 //go:linkname libc_ccgo_getpeername libc_ccgo_getpeername
 //go:linkname libc_ccgo_getrandom libc_ccgo_getrandom
@@ -187,6 +200,8 @@ func (t *TLS) libcall64(fn *libcFunc, args ...uintptr) int64 {
 //go:linkname libc_ccgo_getrusage libc_ccgo_getrusage
 //go:linkname libc_ccgo_getsockname libc_ccgo_getsockname
 //go:linkname libc_ccgo_getsockopt libc_ccgo_getsockopt
+//go:linkname libc_ccgo_inet_ntop libc_ccgo_inet_ntop
+//go:linkname libc_ccgo_inet_pton libc_ccgo_inet_pton
 //go:linkname libc_ccgo_ioctl libc_ccgo_ioctl
 //go:linkname libc_ccgo_link libc_ccgo_link
 //go:linkname libc_ccgo_linkat libc_ccgo_linkat
@@ -207,6 +222,7 @@ func (t *TLS) libcall64(fn *libcFunc, args ...uintptr) int64 {
 //go:linkname libc_ccgo_posix_fadvise libc_ccgo_posix_fadvise
 //go:linkname libc_ccgo_pread libc_ccgo_pread
 //go:linkname libc_ccgo_pwrite libc_ccgo_pwrite
+//go:linkname libc_ccgo_raise libc_ccgo_raise
 //go:linkname libc_ccgo_read libc_ccgo_read
 //go:linkname libc_ccgo_readdir libc_ccgo_readdir
 //go:linkname libc_ccgo_readlink libc_ccgo_readlink
@@ -219,12 +235,15 @@ func (t *TLS) libcall64(fn *libcFunc, args ...uintptr) int64 {
 //go:linkname libc_ccgo_renameat libc_ccgo_renameat
 //go:linkname libc_ccgo_rewinddir libc_ccgo_rewinddir
 //go:linkname libc_ccgo_rmdir libc_ccgo_rmdir
+//go:linkname libc_ccgo_seekdir libc_ccgo_seekdir
 //go:linkname libc_ccgo_send libc_ccgo_send
 //go:linkname libc_ccgo_sendmsg libc_ccgo_sendmsg
 //go:linkname libc_ccgo_sendto libc_ccgo_sendto
 //go:linkname libc_ccgo_setrlimit libc_ccgo_setrlimit
 //go:linkname libc_ccgo_setsockopt libc_ccgo_setsockopt
 //go:linkname libc_ccgo_shutdown libc_ccgo_shutdown
+//go:linkname libc_ccgo_sigaction libc_ccgo_sigaction
+//go:linkname libc_ccgo_sigprocmask libc_ccgo_sigprocmask
 //go:linkname libc_ccgo_socket libc_ccgo_socket
 //go:linkname libc_ccgo_stat libc_ccgo_stat
 //go:linkname libc_ccgo_symlink libc_ccgo_symlink
@@ -232,6 +251,7 @@ func (t *TLS) libcall64(fn *libcFunc, args ...uintptr) int64 {
 //go:linkname libc_ccgo_sysconf libc_ccgo_sysconf
 //go:linkname libc_ccgo_tcgetattr libc_ccgo_tcgetattr
 //go:linkname libc_ccgo_tcsetattr libc_ccgo_tcsetattr
+//go:linkname libc_ccgo_telldir libc_ccgo_telldir
 //go:linkname libc_ccgo_umask libc_ccgo_umask
 //go:linkname libc_ccgo_uname libc_ccgo_uname
 //go:linkname libc_ccgo_unlink libc_ccgo_unlink
@@ -269,10 +289,13 @@ var (
 	libc_ccgo_fchownat,
 	libc_ccgo_fcntl,
 	libc_ccgo_fdatasync,
+	libc_ccgo_freeaddrinfo,
 	libc_ccgo_fstat,
 	libc_ccgo_fstatvfs,
 	libc_ccgo_fsync,
 	libc_ccgo_ftruncate,
+	libc_ccgo_gai_strerror,
+	libc_ccgo_getaddrinfo,
 	libc_ccgo_getcwd,
 	libc_ccgo_getpeername,
 	libc_ccgo_getrandom,
@@ -280,6 +303,8 @@ var (
 	libc_ccgo_getrusage,
 	libc_ccgo_getsockname,
 	libc_ccgo_getsockopt,
+	libc_ccgo_inet_ntop,
+	libc_ccgo_inet_pton,
 	libc_ccgo_ioctl,
 	libc_ccgo_link,
 	libc_ccgo_linkat,
@@ -300,6 +325,7 @@ var (
 	libc_ccgo_posix_fadvise,
 	libc_ccgo_pread,
 	libc_ccgo_pwrite,
+	libc_ccgo_raise,
 	libc_ccgo_read,
 	libc_ccgo_readdir,
 	libc_ccgo_readlink,
@@ -312,12 +338,15 @@ var (
 	libc_ccgo_renameat,
 	libc_ccgo_rewinddir,
 	libc_ccgo_rmdir,
+	libc_ccgo_seekdir,
 	libc_ccgo_send,
 	libc_ccgo_sendmsg,
 	libc_ccgo_sendto,
 	libc_ccgo_setrlimit,
 	libc_ccgo_setsockopt,
 	libc_ccgo_shutdown,
+	libc_ccgo_sigaction,
+	libc_ccgo_sigprocmask,
 	libc_ccgo_socket,
 	libc_ccgo_stat,
 	libc_ccgo_symlink,
@@ -325,6 +354,7 @@ var (
 	libc_ccgo_sysconf,
 	libc_ccgo_tcgetattr,
 	libc_ccgo_tcsetattr,
+	libc_ccgo_telldir,
 	libc_ccgo_umask,
 	libc_ccgo_uname,
 	libc_ccgo_unlink,
