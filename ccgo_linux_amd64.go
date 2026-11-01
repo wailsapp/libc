@@ -153,7 +153,9 @@ const __BYTE_ORDER__ = 1234
 const __CCGO__ = 1
 const __CHAR_BIT__ = 8
 const __DBL_DECIMAL_DIG__ = 17
+const __DBL_DENORM_MIN__ = 5e-324
 const __DBL_DIG__ = 15
+const __DBL_EPSILON__ = 2.220446049250313e-16
 const __DBL_HAS_DENORM__ = 1
 const __DBL_HAS_INFINITY__ = 1
 const __DBL_HAS_QUIET_NAN__ = 1
@@ -161,8 +163,11 @@ const __DBL_IS_IEC_60559__ = 2
 const __DBL_MANT_DIG__ = 53
 const __DBL_MAX_10_EXP__ = 308
 const __DBL_MAX_EXP__ = 1024
+const __DBL_MAX__ = 1.7976931348623157e+308
 const __DBL_MIN_10_EXP__ = -307
 const __DBL_MIN_EXP__ = -1021
+const __DBL_MIN__ = 2.2250738585072014e-308
+const __DBL_NORM_MAX__ = 1.7976931348623157e+308
 const __DEC128_EPSILON__ = 1e-33
 const __DEC128_MANT_DIG__ = 34
 const __DEC128_MAX_EXP__ = 6145
@@ -623,8 +628,8 @@ func X__ldexp_cexp(tls *TLS, z complex128, expt int32) (r complex128) {
 	return *(*complex128)(unsafe.Pointer(&v3))
 }
 
-var _k1 = uint32(235)                        /* constant for reduction */
-var _kln21 = Float32FromFloat32(162.8895874) /* k * ln2 */
+var _k1 = uint32(235)                               /* constant for reduction */
+var _kln21 = Float32FromFloat32(162.88958740234375) /* k * ln2 */
 
 // C documentation
 //
@@ -1021,7 +1026,7 @@ func Xcatan(tls *TLS, z complex128) (r complex128) {
 	return w
 }
 
-const MAXNUMF = 1e+38
+const MAXNUMF = 9.999999680285692e+37
 
 var _DP11 = float64(3.140625)
 var _DP21 = float64(0.0009675025939941406)
@@ -101097,7 +101102,7 @@ func Xacoshf(tls *TLS, x float32) (r float32) {
 		return Xlogf(tls, float32(Float32FromInt32(2)*x)-Float32FromInt32(1)/(x+Xsqrtf(tls, float32(x*x)-Float32FromInt32(1))))
 	}
 	/* x >= 0x1p12 or x <= -2 or nan */
-	return Xlogf(tls, x) + Float32FromFloat32(0.6931471805599453)
+	return Xlogf(tls, x) + Float32FromFloat32(0.6931471824645996)
 }
 
 func Xacoshl(tls *TLS, x float64) (r float64) {
@@ -101334,7 +101339,7 @@ func Xasinhf(tls *TLS, x3 float32) (r float32) {
 	x3 = *(*float32)(unsafe.Pointer(bp))
 	if i >= Uint32FromInt32(Int32FromInt32(0x3f800000)+Int32FromInt32(12)<<Int32FromInt32(23)) {
 		/* |x| >= 0x1p12 or inf or nan */
-		x3 = Xlogf(tls, x3) + Float32FromFloat32(0.6931471805599453)
+		x3 = Xlogf(tls, x3) + Float32FromFloat32(0.6931471824645996)
 	} else {
 		if i >= Uint32FromInt32(Int32FromInt32(0x3f800000)+Int32FromInt32(1)<<Int32FromInt32(23)) {
 			/* |x| >= 2 */
@@ -103301,20 +103306,20 @@ func Xexp10f(tls *TLS, x float32) (r float32) {
 		if !(y != 0) {
 			return _p101[int32(*(*float32)(unsafe.Add(nil, bp)))+int32(7)]
 		}
-		y = Xexp2f(tls, float32(Float32FromFloat32(3.321928094887362)*y))
+		y = Xexp2f(tls, float32(Float32FromFloat32(3.321928024291992)*y))
 		return float32(y * _p101[int32(*(*float32)(unsafe.Add(nil, bp)))+int32(7)])
 	}
 	return float32(Xexp2(tls, float64(float64(3.321928094887362)*float64(x))))
 }
 
 var _p101 = [15]float32{
-	0:  Float32FromFloat32(1e-07),
-	1:  Float32FromFloat32(1e-06),
-	2:  Float32FromFloat32(1e-05),
-	3:  Float32FromFloat32(0.0001),
-	4:  Float32FromFloat32(0.001),
-	5:  Float32FromFloat32(0.01),
-	6:  Float32FromFloat32(0.1),
+	0:  Float32FromFloat32(1.0000000116860974e-07),
+	1:  Float32FromFloat32(9.999999974752427e-07),
+	2:  Float32FromFloat32(9.999999747378752e-06),
+	3:  Float32FromFloat32(9.999999747378752e-05),
+	4:  Float32FromFloat32(0.0010000000474974513),
+	5:  Float32FromFloat32(0.009999999776482582),
+	6:  Float32FromFloat32(0.10000000149011612),
 	7:  Float32FromInt32(1),
 	8:  float32(10),
 	9:  float32(100),
@@ -105124,6 +105129,8 @@ func Xfrexpl(tls *TLS, x float64, e uintptr) (r float64) {
 	}
 	return Xfrexp(tls, x, e)
 }
+
+const SPLIT = 1.34217729e+08
 
 func _sq(tls *TLS, hi uintptr, lo uintptr, x float64) {
 	var xc, xh, xl Tdouble_t
@@ -107253,7 +107260,7 @@ func Xjnf(tls *TLS, n int32, x float32) (r float32) {
 				 *  likely underflow to zero
 				 */
 				tmp = float32(nf * Xlogf(tls, Xfabsf(tls, w)))
-				if tmp < Float32FromFloat32(88.721679688) {
+				if tmp < Float32FromFloat32(88.7216796875) {
 					i = nm1
 					for {
 						if !(i > 0) {
@@ -109880,6 +109887,7 @@ type Tpow_log_data = struct {
 const OFF3 = 1060306944
 const POWF_LOG2_POLY_ORDER = 5
 const POWF_LOG2_TABLE_BITS = 4
+const POWF_SCALE = 1
 const POWF_SCALE_BITS = 0
 const SIGN_BIAS1 = 65536
 
@@ -110074,10 +110082,10 @@ func Xpowf(tls *TLS, x1 float32, y1 float32) (r float32) {
 	logx = _log2_inline(tls, ix)
 	ylogx = Tdouble_t(float64(y1) * logx) /* cannot overflow, y is single prec.  */
 	v5 = ylogx
-	v6 = float64(float64(126) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS)))
+	v6 = float64(Float64FromFloat64(126) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS)))
 	if *(*Tuint64_t)(unsafe.Pointer(&v5))>>int32(47)&uint64(0xffff) >= *(*Tuint64_t)(unsafe.Pointer(&v6))>>int32(47) {
 		/* |y*log(x)| >= 126.  */
-		if ylogx > Tdouble_t(float64(127.99999995700433)*float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))) {
+		if ylogx > Tdouble_t(Float64FromFloat64(127.99999995700433)*float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))) {
 			return X__math_oflowf(tls, sign_bias)
 		}
 		if ylogx <= Tdouble_t(-Float64FromFloat64(150)*float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))) {
@@ -153709,39 +153717,38 @@ var X__powf_log2_data = Tpowf_log2_data{
 		},
 		9: {
 			Finvc: float64(1),
-			Flogc: float64(float64(0) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
 		},
 		10: {
 			Finvc: float64(0.9492859795739057),
-			Flogc: float64(float64(0.07508531937943004) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
+			Flogc: float64(Float64FromFloat64(0.07508531937943004) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
 		},
 		11: {
 			Finvc: float64(0.8951049428609004),
-			Flogc: float64(float64(0.15987125980713107) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
+			Flogc: float64(Float64FromFloat64(0.15987125980713107) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
 		},
 		12: {
 			Finvc: float64(0.8476821620351103),
-			Flogc: float64(float64(0.2384046664317681) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
+			Flogc: float64(Float64FromFloat64(0.2384046664317681) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
 		},
 		13: {
 			Finvc: float64(0.8050314851692001),
-			Flogc: float64(float64(0.31288288605863257) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
+			Flogc: float64(Float64FromFloat64(0.31288288605863257) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
 		},
 		14: {
 			Finvc: float64(0.7664671008843108),
-			Flogc: float64(float64(0.38370422656453185) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
+			Flogc: float64(Float64FromFloat64(0.38370422656453185) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
 		},
 		15: {
 			Finvc: float64(0.731428603316328),
-			Flogc: float64(float64(0.451211048935815) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
+			Flogc: float64(Float64FromFloat64(0.451211048935815) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
 		},
 	},
 	Fpoly: [5]float64{
-		0: float64(float64(0.288457581109214) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
+		0: float64(Float64FromFloat64(0.288457581109214) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
 		1: float64(-Float64FromFloat64(0.36092606229713164) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
-		2: float64(float64(0.480898481472577) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
+		2: float64(Float64FromFloat64(0.480898481472577) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
 		3: float64(-Float64FromFloat64(0.7213474675006291) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
-		4: float64(float64(1.4426950408774342) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
+		4: float64(Float64FromFloat64(1.4426950408774342) * float64(Int32FromInt32(1)<<Int32FromInt32(POWF_SCALE_BITS))),
 	},
 }
 
