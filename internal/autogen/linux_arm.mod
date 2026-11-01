@@ -19,7 +19,7 @@ require (
 	github.com/ncruces/go-strftime v1.1.0
 	golang.org/x/sys v0.49.0
 	golang.org/x/tools v0.52.0
-	modernc.org/cc/v4 v4.30.4
+	modernc.org/cc/v4 v4.30.5
 	modernc.org/ccgo/v4 v4.38.0
 	modernc.org/fileutil v1.4.0
 	modernc.org/goabi0 v0.2.0
