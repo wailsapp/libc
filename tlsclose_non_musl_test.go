@@ -37,7 +37,3 @@ func tlsAllocaEnter(tls *TLS) {
 func testPthreadJoin(tls *TLS, thread, retval uintptr) int32 {
 	return Xpthread_join(tls, *(*pthread.Pthread_t)(unsafe.Pointer(thread)), retval)
 }
-
-// pthreadAuditClean reports whether a joined thread leaves no allocation
-// behind.
-const pthreadAuditClean = true

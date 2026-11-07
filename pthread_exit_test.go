@@ -33,9 +33,7 @@ func TestPthreadExitFreesTLS(t *testing.T) {
 	defer Xfree(aux, thread)
 	defer Xfree(aux, retval)
 
-	if pthreadAuditClean {
-		MemAuditStart() // a leak audit under libc.memgrind, a no-op otherwise
-	}
+	MemAuditStart() // a leak audit under libc.memgrind, a no-op otherwise
 
 	var blocks, chunks []uintptr // what the end of the thread must free
 	start := func(tls *TLS, arg uintptr) uintptr {
@@ -66,10 +64,8 @@ func TestPthreadExitFreesTLS(t *testing.T) {
 		t.Fatalf("retval %v, expected %v", g, e)
 	}
 
-	if pthreadAuditClean {
-		if err := MemAuditReport(); err != nil {
-			t.Fatal(err)
-		}
+	if err := MemAuditReport(); err != nil {
+		t.Fatal(err)
 	}
 
 	if allocaBump && len(chunks) == 0 {
