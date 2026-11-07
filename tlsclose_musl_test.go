@@ -6,6 +6,8 @@
 
 package libc // import "modernc.org/libc"
 
+import "unsafe"
+
 // trimAllocator returns the mappings the allocator retains for reuse to the OS.
 func trimAllocator() error {
 	allocatorMu.Lock()
@@ -26,3 +28,13 @@ func tlsStackBlock(tls *TLS) uintptr {
 func tlsAllocaEnter(tls *TLS) {
 	tls.AllocaEntry()
 }
+
+// testPthreadJoin joins the thread whose pthread_t is stored at thread.
+func testPthreadJoin(tls *TLS, thread, retval uintptr) int32 {
+	return Xpthread_join(tls, *(*Tpthread_t)(unsafe.Pointer(thread)), retval)
+}
+
+// pthreadAuditClean reports whether a joined thread leaves no allocation
+// behind. On this path the thread's t__pthread, which its pthread_t points
+// to, is never freed.
+const pthreadAuditClean = false

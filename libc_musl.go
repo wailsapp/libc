@@ -288,6 +288,8 @@ type TLS struct {
 	allocaNext   int     // allocaChunks index of the chunk to use when the current one is full
 	allocaP      uintptr // the next free byte in the current chunk
 	allocaEnd    uintptr // the end of the current chunk, zero before the first chunk
+
+	started bool // by Xpthread_create, whose goroutine ends the thread
 }
 
 var __ccgo_environOnce sync.Once

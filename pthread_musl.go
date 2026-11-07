@@ -130,6 +130,7 @@ func Xpthread_create(tls *TLS, res, attrp, entry, arg uintptr) int32 {
 	}
 	tls2 := NewTLS()
 	tls2.ownsPthread = false
+	tls2.started = true
 	*(*Tpthread_t)(unsafe.Pointer(res)) = tls2.pthread
 	(*t__pthread)(unsafe.Pointer(tls2.pthread)).Fdetach_state = detachState
 	if detachState == _DT_JOINABLE {
@@ -137,6 +138,15 @@ func Xpthread_create(tls *TLS, res, attrp, entry, arg uintptr) int32 {
 	}
 
 	go func() {
+		// Xpthread_exit ends in runtime.Goexit, which runs the deferred calls
+		// of the thread's frames. They still use its TLS, so it is closed only
+		// after them, and only then does the thread count as exited.
+		defer func() {
+			p := tls2.pthread
+			tls2.Close() // keeps *p, see ownsPthread
+			pthreadExited(p)
+		}()
+
 		Xpthread_exit(tls2, (*(*func(*TLS, uintptr) uintptr)(unsafe.Pointer(&struct{ uintptr }{entry})))(tls2, arg))
 	}()
 
@@ -174,12 +184,20 @@ func Xpthread_exit(tls *TLS, result uintptr) {
 			break
 		}
 	}
-	mu := (*sync.Mutex)(unsafe.Pointer(tls.pthread + unsafe.Offsetof(t__pthread{}.F__ccgo_join_mutex)))
+	if !tls.started {
+		// The TLS is not ours to close. Whoever made it closes it, possibly
+		// in one of the deferred calls runtime.Goexit runs.
+		pthreadExited(tls.pthread)
+	}
+	runtime.Goexit()
+}
+
+// pthreadExited marks the thread of p as exited and releases its joiner.
+func pthreadExited(p uintptr) {
+	atomic.StoreInt32((*int32)(unsafe.Pointer(p+unsafe.Offsetof(t__pthread{}.Fdetach_state))), _DT_EXITED)
+	mu := (*sync.Mutex)(unsafe.Pointer(p + unsafe.Offsetof(t__pthread{}.F__ccgo_join_mutex)))
 	mu.TryLock()
 	mu.Unlock()
-	atomic.StoreInt32((*int32)(unsafe.Pointer(tls.pthread+unsafe.Offsetof(t__pthread{}.Fdetach_state))), _DT_EXITED)
-	tls.Close()
-	runtime.Goexit()
 }
 
 func Xpthread_join(tls *TLS, t Tpthread_t, res uintptr) (r int32) {
