@@ -262,10 +262,36 @@ type tlsStackSlot struct {
 	sz Tsize_t
 }
 
+// alloca(3) memory comes from a per-TLS bump region made of allocaChunkSize
+// chunks, which are kept for reuse until Close. AllocaEntry saves the region
+// position in an allocaMark and AllocaExit returns to it, so the memory lives
+// as long as it would if it were malloc'd and freed by AllocaExit. Requests
+// over allocaMaxBump, and all requests in the libc.membrk and libc.memgrind
+// builds, are malloc'd, recorded in TLS.allocas and freed by AllocaExit.
+// Memory from the bump region is allocaAlign aligned, malloc'd memory has the
+// alignment of malloc.
+const (
+	allocaAlign     = 16
+	allocaChunkSize = 64 << 10
+	allocaMaxBump   = 16 << 10
+)
+
+type allocaChunk struct {
+	mem uintptr // as returned by malloc
+	p   uintptr // mem aligned up to allocaAlign
+}
+
+type allocaMark struct {
+	n    int // len(TLS.allocas)
+	next int // TLS.allocaNext
+	p    uintptr
+	end  uintptr
+}
+
 // TLS emulates thread local storage. TLS is not safe for concurrent use by
 // multiple goroutines.
 type TLS struct {
-	allocaStack         []int
+	allocaStack         []allocaMark
 	allocas             []uintptr
 	jumpBuffers         []uintptr
 	pendingSignals      chan os.Signal
@@ -281,6 +307,13 @@ type TLS struct {
 
 	checkSignals bool
 	ownsPthread  bool
+
+	// The alloca(3) bump region. New fields go after the ones above so that
+	// their offsets do not change for ABI0 code built against older versions.
+	allocaChunks []allocaChunk
+	allocaNext   int     // allocaChunks index of the chunk to use when the current one is full
+	allocaP      uintptr // the next free byte in the current chunk
+	allocaEnd    uintptr // the end of the current chunk, zero before the first chunk
 }
 
 var __ccgo_environOnce sync.Once
@@ -537,28 +570,82 @@ func (tls *TLS) raiseSignal(sig int32) long {
 	return 0
 }
 
+// alloca implements alloca(3), see allocaChunk.
 func (tls *TLS) alloca(n Tsize_t) (r uintptr) {
-	r = mustMalloc(n)
-	tls.allocas = append(tls.allocas, r)
+	if allocaBump && n-1 < allocaMaxBump { // 0 < n <= allocaMaxBump
+		sz := (uintptr(n) + allocaAlign - 1) &^ (allocaAlign - 1)
+		if r = tls.allocaP; sz <= tls.allocaEnd-r {
+			tls.allocaP = r + sz
+			return r
+		}
+	}
+
+	return tls.allocaSlow(n)
+}
+
+func (tls *TLS) allocaSlow(n Tsize_t) (r uintptr) {
+	if !allocaBump || n > allocaMaxBump {
+		r = mustMalloc(n)
+		tls.allocas = append(tls.allocas, r)
+		return r
+	}
+
+	sz := (uintptr(n) + allocaAlign - 1) &^ (allocaAlign - 1)
+	if sz == 0 {
+		sz = allocaAlign // Unique pointers, as malloc(0) returns.
+	}
+	if r = tls.allocaP; sz <= tls.allocaEnd-r {
+		tls.allocaP = r + sz
+		return r
+	}
+
+	// Move to the next chunk, allocating it if needed.
+	if tls.allocaNext == len(tls.allocaChunks) {
+		mem := mustMalloc(allocaChunkSize + allocaAlign - 1)
+		p := (mem + allocaAlign - 1) &^ (allocaAlign - 1)
+		tls.allocaChunks = append(tls.allocaChunks, allocaChunk{mem: mem, p: p})
+		if len(tls.allocaChunks) == 1 {
+			// Marks saved before the first chunk existed now mean its start,
+			// so that returning to them does not leave the bump region and
+			// every outermost region does not start in allocaSlow.
+			for i := range tls.allocaStack {
+				if m := &tls.allocaStack[i]; m.end == 0 {
+					m.next, m.p, m.end = 1, p, p+allocaChunkSize
+				}
+			}
+		}
+	}
+	r = tls.allocaChunks[tls.allocaNext].p
+	tls.allocaNext++
+	tls.allocaP = r + sz
+	tls.allocaEnd = r + allocaChunkSize
 	return r
 }
 
 // AllocaEntry must be called early on function entry when the function calls
 // or may call alloca(3).
 func (tls *TLS) AllocaEntry() {
-	tls.allocaStack = append(tls.allocaStack, len(tls.allocas))
+	tls.allocaStack = append(tls.allocaStack, allocaMark{len(tls.allocas), tls.allocaNext, tls.allocaP, tls.allocaEnd})
 }
 
 // AllocaExit must be defer-called on function exit when the function calls or
 // may call alloca(3).
 func (tls *TLS) AllocaExit() {
-	n := len(tls.allocaStack)
-	x := tls.allocaStack[n-1]
-	tls.allocaStack = tls.allocaStack[:n-1]
-	for _, v := range tls.allocas[x:] {
+	n := len(tls.allocaStack) - 1
+	m := &tls.allocaStack[n]
+	if len(tls.allocas) != m.n {
+		tls.allocaFree(m.n)
+	}
+	tls.allocaNext, tls.allocaP, tls.allocaEnd = m.next, m.p, m.end
+	tls.allocaStack = tls.allocaStack[:n]
+}
+
+// allocaFree frees the malloc'd allocas from index n on.
+func (tls *TLS) allocaFree(n int) {
+	for _, v := range tls.allocas[n:] {
 		Xfree(tls, v)
 	}
-	tls.allocas = tls.allocas[:x]
+	tls.allocas = tls.allocas[:n]
 }
 
 func (tls *TLS) Close() {
@@ -570,6 +657,9 @@ func (tls *TLS) Close() {
 	tlsRegistryMu.Unlock()
 	for _, v := range tls.allocas {
 		Xfree(tls, v)
+	}
+	for _, v := range tls.allocaChunks {
+		Xfree(tls, v.mem)
 	}
 	for _, v := range tls.stack /* shrink diabled[:tls.sp] */ {
 		Xfree(tls, v.p)

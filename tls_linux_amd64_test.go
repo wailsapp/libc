@@ -162,23 +162,35 @@ func TestTLSAllocaAsm(t *testing.T) {
 	tls := NewTLS()
 	defer tls.Close()
 
+	const big = allocaMaxBump + 1 // malloc'd in every build
+	check := func(stack, allocas int) {
+		t.Helper()
+		if len(tls.allocaStack) != stack || len(tls.allocas) != allocas {
+			t.Fatalf("allocaStack %d, allocas %d, expected %d, %d", len(tls.allocaStack), len(tls.allocas), stack, allocas)
+		}
+	}
 	TLSAllocaEntry(tls)
-	Xalloca(tls, 16)
+	Xalloca(tls, big)
+	p := Xalloca(tls, 16)
 	TLSAllocaEntry(tls)
-	Xalloca(tls, 16)
-	Xalloca(tls, 32)
-	if len(tls.allocas) != 3 || len(tls.allocaStack) != 2 {
-		t.Fatalf("allocas %d, allocaStack %d", len(tls.allocas), len(tls.allocaStack))
+	Xalloca(tls, big)
+	Xalloca(tls, big)
+	q := Xalloca(tls, 32)
+	outer, inner := 1, 2 // the big ones
+	if !allocaBump {
+		outer, inner = 2, 3 // all of them
+	}
+	check(2, outer+inner)
+	TLSAllocaExit(tls)
+	check(1, outer)
+	if r := Xalloca(tls, 32); allocaBump && r != q {
+		t.Fatalf("alloca after exit: %#x, expected %#x", r, q)
 	}
 
 	TLSAllocaExit(tls)
-	if len(tls.allocas) != 1 || len(tls.allocaStack) != 1 {
-		t.Fatalf("allocas %d, allocaStack %d", len(tls.allocas), len(tls.allocaStack))
-	}
-
-	TLSAllocaExit(tls)
-	if len(tls.allocas) != 0 || len(tls.allocaStack) != 0 {
-		t.Fatalf("allocas %d, allocaStack %d", len(tls.allocas), len(tls.allocaStack))
+	check(0, 0)
+	if r := Xalloca(tls, 16); allocaBump && r != p {
+		t.Fatalf("alloca after exit: %#x, expected %#x", r, p)
 	}
 }
 
