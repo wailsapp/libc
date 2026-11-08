@@ -617,17 +617,38 @@ func (tls *TLS) Longjmp(jb uintptr, val int32) {
 
 // ============================================================================
 
+// Xexit implements exit(3) in musl's order: the atexit handlers, newest first,
+// then the functions registered by AtExit, then the flush of every stdio
+// stream, then the end of the process. A handler may register more handlers,
+// which run next, so no lock is held while one runs.
 func Xexit(tls *TLS, code int32) {
-	//TODO atexit finalizers
-	X__stdio_exit(tls)
-	for i := len(atExit) - 1; i >= 0; i-- {
-		atExit[i]()
-	}
-	atExitHandlersMu.Lock()
-	for i := len(atExitHandlers) - 1; i >= 0; i-- {
-		v := atExitHandlers[i]
+	for {
+		atExitHandlersMu.Lock()
+		n := len(atExitHandlers)
+		if n == 0 {
+			atExitHandlersMu.Unlock()
+			break
+		}
+
+		v := atExitHandlers[n-1]
+		atExitHandlers = atExitHandlers[:n-1]
+		atExitHandlersMu.Unlock()
 		(*(*func(*TLS))(unsafe.Pointer(&struct{ uintptr }{v})))(tls)
 	}
+	for {
+		atExitMu.Lock()
+		n := len(atExit)
+		if n == 0 {
+			atExitMu.Unlock()
+			break
+		}
+
+		f := atExit[n-1]
+		atExit = atExit[:n-1]
+		atExitMu.Unlock()
+		f()
+	}
+	X__stdio_exit(tls)
 	os.Exit(int(code))
 }
 
