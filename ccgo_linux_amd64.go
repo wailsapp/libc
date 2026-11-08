@@ -146,8 +146,25 @@ const __ATOMIC_HLE_RELEASE = 131072
 const __ATOMIC_RELAXED = 0
 const __ATOMIC_RELEASE = 3
 const __ATOMIC_SEQ_CST = 5
+const __BFLT16_DECIMAL_DIG__ = 4
+const __BFLT16_DENORM_MIN__ = "9.18354961579912115600575419704879436e-41B"
+const __BFLT16_DIG__ = 2
+const __BFLT16_EPSILON__ = "7.81250000000000000000000000000000000e-3B"
+const __BFLT16_HAS_DENORM__ = 1
+const __BFLT16_HAS_INFINITY__ = 1
+const __BFLT16_HAS_QUIET_NAN__ = 1
+const __BFLT16_IS_IEC_60559__ = 0
+const __BFLT16_MANT_DIG__ = 8
+const __BFLT16_MAX_10_EXP__ = 38
+const __BFLT16_MAX_EXP__ = 128
+const __BFLT16_MAX__ = "3.38953138925153547590470800371487867e+38B"
+const __BFLT16_MIN_10_EXP__ = -37
+const __BFLT16_MIN_EXP__ = -125
+const __BFLT16_MIN__ = "1.17549435082228750796873653722224568e-38B"
+const __BFLT16_NORM_MAX__ = "3.38953138925153547590470800371487867e+38B"
 const __BIGGEST_ALIGNMENT__ = 16
 const __BIG_ENDIAN = 4321
+const __BITINT_MAXWIDTH__ = 65535
 const __BYTE_ORDER = 1234
 const __BYTE_ORDER__ = 1234
 const __CCGO__ = 1
@@ -159,7 +176,7 @@ const __DBL_EPSILON__ = 2.220446049250313e-16
 const __DBL_HAS_DENORM__ = 1
 const __DBL_HAS_INFINITY__ = 1
 const __DBL_HAS_QUIET_NAN__ = 1
-const __DBL_IS_IEC_60559__ = 2
+const __DBL_IS_IEC_60559__ = 1
 const __DBL_MANT_DIG__ = 53
 const __DBL_MAX_10_EXP__ = 308
 const __DBL_MAX_EXP__ = 1024
@@ -202,7 +219,7 @@ const __FLT128_EPSILON__ = 1.92592994438723585305597794258492732e-34
 const __FLT128_HAS_DENORM__ = 1
 const __FLT128_HAS_INFINITY__ = 1
 const __FLT128_HAS_QUIET_NAN__ = 1
-const __FLT128_IS_IEC_60559__ = 2
+const __FLT128_IS_IEC_60559__ = 1
 const __FLT128_MANT_DIG__ = 113
 const __FLT128_MAX_10_EXP__ = 4932
 const __FLT128_MAX_EXP__ = 16384
@@ -218,7 +235,7 @@ const __FLT16_EPSILON__ = 9.76562500000000000000000000000000000e-4
 const __FLT16_HAS_DENORM__ = 1
 const __FLT16_HAS_INFINITY__ = 1
 const __FLT16_HAS_QUIET_NAN__ = 1
-const __FLT16_IS_IEC_60559__ = 2
+const __FLT16_IS_IEC_60559__ = 1
 const __FLT16_MANT_DIG__ = 11
 const __FLT16_MAX_10_EXP__ = 4
 const __FLT16_MAX_EXP__ = 16
@@ -234,7 +251,7 @@ const __FLT32X_EPSILON__ = 2.22044604925031308084726333618164062e-16
 const __FLT32X_HAS_DENORM__ = 1
 const __FLT32X_HAS_INFINITY__ = 1
 const __FLT32X_HAS_QUIET_NAN__ = 1
-const __FLT32X_IS_IEC_60559__ = 2
+const __FLT32X_IS_IEC_60559__ = 1
 const __FLT32X_MANT_DIG__ = 53
 const __FLT32X_MAX_10_EXP__ = 308
 const __FLT32X_MAX_EXP__ = 1024
@@ -250,7 +267,7 @@ const __FLT32_EPSILON__ = 1.19209289550781250000000000000000000e-7
 const __FLT32_HAS_DENORM__ = 1
 const __FLT32_HAS_INFINITY__ = 1
 const __FLT32_HAS_QUIET_NAN__ = 1
-const __FLT32_IS_IEC_60559__ = 2
+const __FLT32_IS_IEC_60559__ = 1
 const __FLT32_MANT_DIG__ = 24
 const __FLT32_MAX_10_EXP__ = 38
 const __FLT32_MAX_EXP__ = 128
@@ -266,7 +283,7 @@ const __FLT64X_EPSILON__ = 1.92592994438723585305597794258492732e-34
 const __FLT64X_HAS_DENORM__ = 1
 const __FLT64X_HAS_INFINITY__ = 1
 const __FLT64X_HAS_QUIET_NAN__ = 1
-const __FLT64X_IS_IEC_60559__ = 2
+const __FLT64X_IS_IEC_60559__ = 1
 const __FLT64X_MANT_DIG__ = 113
 const __FLT64X_MAX_10_EXP__ = 4932
 const __FLT64X_MAX_EXP__ = 16384
@@ -282,7 +299,7 @@ const __FLT64_EPSILON__ = 2.22044604925031308084726333618164062e-16
 const __FLT64_HAS_DENORM__ = 1
 const __FLT64_HAS_INFINITY__ = 1
 const __FLT64_HAS_QUIET_NAN__ = 1
-const __FLT64_IS_IEC_60559__ = 2
+const __FLT64_IS_IEC_60559__ = 1
 const __FLT64_MANT_DIG__ = 53
 const __FLT64_MAX_10_EXP__ = 308
 const __FLT64_MAX_EXP__ = 1024
@@ -300,7 +317,7 @@ const __FLT_EVAL_METHOD__ = 0
 const __FLT_HAS_DENORM__ = 1
 const __FLT_HAS_INFINITY__ = 1
 const __FLT_HAS_QUIET_NAN__ = 1
-const __FLT_IS_IEC_60559__ = 2
+const __FLT_IS_IEC_60559__ = 1
 const __FLT_MANT_DIG__ = 24
 const __FLT_MAX_10_EXP__ = 38
 const __FLT_MAX_EXP__ = 128
@@ -338,8 +355,8 @@ const __GNUC_MINOR__ = 2
 const __GNUC_PATCHLEVEL__ = 0
 const __GNUC_STDC_INLINE__ = 1
 const __GNUC_WIDE_EXECUTION_CHARSET_NAME = "UTF-32LE"
-const __GNUC__ = 12
-const __GXX_ABI_VERSION = 1017
+const __GNUC__ = 14
+const __GXX_ABI_VERSION = 1019
 const __HAVE_SPECULATION_SAFE_VALUE = 1
 const __INT16_MAX__ = 32767
 const __INT32_MAX__ = 2147483647
@@ -376,7 +393,7 @@ const __LDBL_EPSILON__ = 2.22044604925031308084726333618164062e-16
 const __LDBL_HAS_DENORM__ = 1
 const __LDBL_HAS_INFINITY__ = 1
 const __LDBL_HAS_QUIET_NAN__ = 1
-const __LDBL_IS_IEC_60559__ = 2
+const __LDBL_IS_IEC_60559__ = 1
 const __LDBL_MANT_DIG__ = 53
 const __LDBL_MAX_10_EXP__ = 308
 const __LDBL_MAX_EXP__ = 1024
@@ -456,7 +473,7 @@ const __UINT_LEAST32_MAX__ = 4294967295
 const __UINT_LEAST64_MAX__ = 18446744073709551615
 const __UINT_LEAST8_MAX__ = 255
 const __USE_TIME_BITS64 = 1
-const __VERSION__ = "12.2.0"
+const __VERSION__ = "14.2.0"
 const __WCHAR_MAX__ = 2147483647
 const __WCHAR_MIN__ = -2147483648
 const __WCHAR_TYPE__ = "int"
@@ -28201,6 +28218,13 @@ type Tepoll_event = struct {
 	Fdata   Tepoll_data_t
 }
 
+/* modernc.org/libc: on x86_64 the kernel's struct epoll_event is packed, 12
+ * bytes with data at offset 4, and so is the one sys/epoll.h declares. cc/v4,
+ * which compiles this libc and the C code calling it, ignores
+ * __attribute__((__packed__)), and its struct epoll_event is 16 bytes with
+ * data at offset 8. epoll_ctl and epoll_pwait therefore convert between the
+ * two layouts, for as long as they differ. */
+
 func Xepoll_create(tls *TLS, size int32) (r int32) {
 	if __ccgo_strace {
 		trc("tls=%v size=%v, (%v:)", tls, size, origin(2))
@@ -28231,6 +28255,14 @@ func Xepoll_ctl(tls *TLS, fd int32, op int32, fd2 int32, ev uintptr) (r int32) {
 		trc("tls=%v fd=%v op=%v fd2=%v ev=%v, (%v:)", tls, fd, op, fd2, ev, origin(2))
 		defer func() { trc("-> %v", r) }()
 	}
+	bp := tls.Alloc(16)
+	defer tls.Free(16)
+	var _ /* k at bp+0 */ [12]uint8
+	if Bool(uint64(16) != uint64(12)) && ev != 0 {
+		Xmemcpy(tls, bp, ev, uint64(4))
+		Xmemcpy(tls, bp+uintptr(4), ev+8, uint64(8))
+		ev = bp
+	}
 	return int32(X__syscall_ret(tls, Uint64FromInt64(X__syscall4(tls, int64(SYS_epoll_ctl), int64(fd), int64(op), int64(fd2), int64(ev)))))
 }
 
@@ -28239,11 +28271,36 @@ func Xepoll_pwait(tls *TLS, fd int32, ev uintptr, cnt int32, to int32, sigs uint
 		trc("tls=%v fd=%v ev=%v cnt=%v to=%v sigs=%v, (%v:)", tls, fd, ev, cnt, to, sigs, origin(2))
 		defer func() { trc("-> %v", r1) }()
 	}
-	var r int32
-	_ = r
+	bp := tls.Alloc(16)
+	defer tls.Free(16)
+	var i, r int32
+	var p uintptr
+	var _ /* data at bp+8 */ Tepoll_data_t
+	var _ /* events at bp+0 */ Tuint32_t
+	_, _, _ = i, p, r
 	r = int32(___syscall_cp(tls, int64(SYS_epoll_pwait), int64(fd), int64(ev), int64(cnt), int64(to), int64(sigs), int64(Int32FromInt32(_NSIG)/Int32FromInt32(8))))
 	if r == -int32(ENOSYS) && !(sigs != 0) {
 		r = int32(___syscall_cp(tls, int64(SYS_epoll_wait), int64(fd), int64(ev), int64(cnt), int64(to), 0, 0))
+	}
+	/* The kernel wrote r records of KERNEL_EVENT bytes to the start of
+	 * ev. Spread them out in place, the last first, so that no record
+	 * is overwritten before it is read. */
+	if Bool(uint64(16) != uint64(12)) && r > 0 {
+		p = ev
+		i = r - int32(1)
+		for {
+			if !(i >= 0) {
+				break
+			}
+			Xmemcpy(tls, bp, p+uintptr(i*int32(12)), uint64(4))
+			Xmemcpy(tls, bp+8, p+uintptr(i*int32(12))+uintptr(4), uint64(8))
+			(*(*Tepoll_event)(__ccgo_ptr(ev + uintptr(i)*16))).Fevents = *(*Tuint32_t)(__ccgo_ptr(bp))
+			(*(*Tepoll_event)(__ccgo_ptr(ev + uintptr(i)*16))).Fdata = *(*Tepoll_data_t)(__ccgo_ptr(bp + 8))
+			goto _1
+		_1:
+			;
+			i = i - 1
+		}
 	}
 	return int32(X__syscall_ret(tls, Uint64FromInt32(r)))
 }
