@@ -48,20 +48,18 @@ func TestPthreadFreesPthread(t *testing.T) {
 	MemAuditStart() // a leak audit under libc.memgrind, a no-op otherwise
 
 	live := liveAllocs()
-	var starts []func(*TLS, uintptr) uintptr // kept alive while their threads run
 	create := func(detached bool, gate chan struct{}) Tpthread_t {
 		start := func(tls *TLS, arg uintptr) uintptr {
 			<-gate
 			return arg
 		}
-		starts = append(starts, start)
 		a := uintptr(0)
 		if detached {
 			Xpthread_attr_init(aux, attr)
 			Xpthread_attr_setdetachstate(aux, attr, PTHREAD_CREATE_DETACHED)
 			a = attr
 		}
-		if rc := Xpthread_create(aux, thread, a, *(*uintptr)(unsafe.Pointer(&start)), 42); rc != 0 {
+		if rc := Xpthread_create(aux, thread, a, cFunc(start), 42); rc != 0 {
 			t.Fatalf("pthread_create: %d", rc)
 		}
 

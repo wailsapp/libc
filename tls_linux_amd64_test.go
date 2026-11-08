@@ -128,7 +128,7 @@ func TestTLSFreeAsmSignals(t *testing.T) {
 
 	var calls, sp int
 	tls.pendingSignals = make(chan os.Signal, 1)
-	tls.sigHandlers[int32(unix.SIGUSR1)] = __ccgo_fp(func(tls *TLS, sig int32) {
+	tls.sigHandlers[int32(unix.SIGUSR1)] = cFunc(func(tls *TLS, sig int32) {
 		calls++
 		sp = tls.sp
 	})

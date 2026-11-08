@@ -47,15 +47,14 @@ func xexitOrderChild() {
 	put := func(tls *TLS, s string) {
 		Xfputs(tls, mustCString(s), uintptr(unsafe.Pointer(&X__stdout_FILE)))
 	}
-	fp := func(f *func(*TLS)) uintptr { return *(*uintptr)(unsafe.Pointer(f)) }
 	nested := func(tls *TLS) { put(tls, "nested\n") }
 	first := func(tls *TLS) {
 		put(tls, "first\n")
-		Xatexit(tls, fp(&nested))
+		Xatexit(tls, cFunc(nested))
 	}
 	second := func(tls *TLS) { put(tls, "second\n") }
-	Xatexit(tls, fp(&first))
-	Xatexit(tls, fp(&second))
+	Xatexit(tls, cFunc(first))
+	Xatexit(tls, cFunc(second))
 	AtExit(func() { put(tls, "go\n") })
 	put(tls, "main\n")
 	Xexit(tls, 42)

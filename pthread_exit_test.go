@@ -51,7 +51,7 @@ func TestPthreadExitFreesTLS(t *testing.T) {
 		Xpthread_exit(tls, arg)
 		panic("unreachable")
 	}
-	if rc := Xpthread_create(aux, thread, 0, *(*uintptr)(unsafe.Pointer(&start)), 42); rc != 0 {
+	if rc := Xpthread_create(aux, thread, 0, cFunc(start), 42); rc != 0 {
 		t.Fatalf("pthread_create: %d", rc)
 	}
 

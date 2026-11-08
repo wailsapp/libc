@@ -197,7 +197,7 @@ func TestABI0PthreadKey(t *testing.T) {
 		return 0
 	}
 	abi0test.Got = 0
-	if rc := Xpthread_create(tls, thread, 0, *(*uintptr)(unsafe.Pointer(&start)), 0); rc != 0 {
+	if rc := Xpthread_create(tls, thread, 0, cFunc(start), 0); rc != 0 {
 		t.Fatalf("pthread_create: %d", rc)
 	}
 
