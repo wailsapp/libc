@@ -312,6 +312,12 @@ func main() {
 	util.MustCopyDir(true, filepath.Join("include", goos, goarch, "bits"), filepath.Join(tempDir, extractedArchivePath, "obj", "include", "bits"), nil)
 	util.MustCopyDir(true, filepath.Join("include", goos, goarch, "bits"), filepath.Join(tempDir, extractedArchivePath, "arch", "generic", "bits"), nil)
 	util.MustCopyDir(true, filepath.Join("include", goos, goarch, "bits"), filepath.Join(tempDir, extractedArchivePath, "arch", muslArch, "bits"), nil)
+	util.MustInDir(true, "headers", func() (err error) {
+		// The archive modernc.org/libc/headers embeds, if it has one for the
+		// target. mkzip runs on the host, whatever the target.
+		util.MustShell(true, nil, "env", "-u", "GOOS", "-u", "GOARCH", "go", "run", "mkzip.go", goos, goarch)
+		return nil
+	})
 
 	fn := fmt.Sprintf("ccgo_%s_%s.go", goos, goarch)
 	util.MustShell(true, nil, "cp", filepath.Join(makeRoot, "lib", "libc.so.go"), fn)
