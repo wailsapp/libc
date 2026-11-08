@@ -11,6 +11,15 @@ var _ unsafe.Pointer
 //
 //	X__sync_add_and_fetch: generic function
 //	X__sync_sub_and_fetch: generic function
+//	X_pthread_cleanup_push: Y is hand-written
+//	Xat_quick_exit: Y is hand-written
+//	Xatexit: Y is hand-written
+//	Xfopencookie: Y is hand-written
+//	Xpthread_atfork: Y is hand-written
+//	Xpthread_create: Y is hand-written
+//	Xpthread_key_create: Y is hand-written
+//	Xsigaction: Y is hand-written
+//	Xsignal: Y is hand-written
 
 //go:noescape
 func Y_Exit(tls *TLS, ec int32)
@@ -1771,9 +1780,6 @@ func Y_obstack_newchunk(t *TLS, obstack uintptr, length int32) (_3 int32)
 func Y_pthread_cleanup_pop(tls *TLS, _ uintptr, run int32)
 
 //go:noescape
-func Y_pthread_cleanup_push(tls *TLS, _, f, x uintptr)
-
-//go:noescape
 func Y_setjmp(t *TLS, env uintptr) (_2 int32)
 
 //go:noescape
@@ -1864,19 +1870,6 @@ func Yasinl(tls *TLS, x float64) (r float64)
 func Yasprintf(tls *TLS, s uintptr, fmt uintptr, va uintptr) (r int32)
 
 //go:noescape
-func Yat_quick_exit(tls *TLS, __ccgo_fp_func uintptr) (r1 int32)
-
-//go:noescape
-func __ccgo_abi0_at_quick_exit_0(_0 *TLS, __ccgo_fp uintptr)
-
-func __ccgo_abiInternal_at_quick_exit_0(tls *TLS, dest, abi0CodePtr uintptr) {
-	f := func(_0 *TLS) {
-		 __ccgo_abi0_at_quick_exit_0(_0, abi0CodePtr)
-	}
-	*(*[2]uintptr)(unsafe.Pointer(dest)) = *(*[2]uintptr)(unsafe.Pointer(*(*uintptr)(unsafe.Pointer(&f))))
-}
-
-//go:noescape
 func Yatan(tls *TLS, x3 float64) (r float64)
 
 //go:noescape
@@ -1902,9 +1895,6 @@ func Yatanhl(tls *TLS, x float64) (r float64)
 
 //go:noescape
 func Yatanl(tls *TLS, x float64) (r float64)
-
-//go:noescape
-func Yatexit(tls *TLS, func_ uintptr) (r int32)
 
 //go:noescape
 func Yatof(tls *TLS, s uintptr) (r float64)
@@ -2815,9 +2805,6 @@ func Yfopen(tls *TLS, filename uintptr, mode uintptr) (r uintptr)
 
 //go:noescape
 func Yfopen64(tls *TLS, filename uintptr, mode uintptr) (r uintptr)
-
-//go:noescape
-func Yfopencookie(tls *TLS, cookie uintptr, mode uintptr, iofuncs Tcookie_io_functions_t) (r uintptr)
 
 //go:noescape
 func Yfork(t *TLS) (_1 int32)
@@ -4352,9 +4339,6 @@ func Ypsiginfo(tls *TLS, si uintptr, msg uintptr)
 func Ypsignal(tls *TLS, sig int32, msg uintptr)
 
 //go:noescape
-func Ypthread_atfork(tls *TLS, prepare, parent, child uintptr) (_2 int32)
-
-//go:noescape
 func Ypthread_attr_destroy(tls *TLS, a uintptr) (_2 int32)
 
 //go:noescape
@@ -4424,9 +4408,6 @@ func Ypthread_condattr_setclock(tls *TLS, a uintptr, clk Tclockid_t) (_3 int32)
 func Ypthread_condattr_setpshared(tls *TLS, a uintptr, pshared int32) (_3 int32)
 
 //go:noescape
-func Ypthread_create(tls *TLS, res, attrp, entry, arg uintptr) (_2 int32)
-
-//go:noescape
 func Ypthread_detach(tls *TLS, t uintptr) (_2 int32)
 
 //go:noescape
@@ -4449,9 +4430,6 @@ func Ypthread_getspecific(tls *TLS, k Tpthread_key_t) (_2 uintptr)
 
 //go:noescape
 func Ypthread_join(tls *TLS, t Tpthread_t, res uintptr) (r int32)
-
-//go:noescape
-func Ypthread_key_create(tls *TLS, k uintptr, dtor uintptr) (_3 int32)
 
 //go:noescape
 func Ypthread_key_delete(tls *TLS, k Tpthread_key_t) (_2 int32)
@@ -5043,9 +5021,6 @@ func Yshmget(tls *TLS, key Tkey_t, size Tsize_t, flag int32) (r int32)
 func Yshutdown(tls *TLS, fd int32, how int32) (r1 int32)
 
 //go:noescape
-func Ysigaction(tls *TLS, sig int32, sa uintptr, old uintptr) (r int32)
-
-//go:noescape
 func Ysigaddset(tls *TLS, set uintptr, sig int32) (r int32)
 
 //go:noescape
@@ -5068,9 +5043,6 @@ func Ysigisemptyset(tls *TLS, set uintptr) (r int32)
 
 //go:noescape
 func Ysigismember(tls *TLS, set uintptr, sig int32) (r int32)
-
-//go:noescape
-func Ysignal(tls *TLS, signum int32, handler uintptr) (r uintptr)
 
 //go:noescape
 func Ysignalfd(tls *TLS, fd int32, sigs uintptr, flags int32) (r int32)

@@ -9047,21 +9047,6 @@ TEXT ·Y_pthread_cleanup_pop(SB),$24-20
 	CALL ·X_pthread_cleanup_pop(SB)
 	RET
 
-// func Y_pthread_cleanup_push(tls *TLS, _, f, x uintptr)
-TEXT ·Y_pthread_cleanup_push(SB),$32-32
-	GO_ARGS
-	NO_LOCAL_POINTERS
-	MOVQ tls+0(FP), AX
-	MOVQ AX, 0(SP)
-	MOVQ _+8(FP), AX
-	MOVQ AX, 8(SP)
-	MOVQ f+16(FP), AX
-	MOVQ AX, 16(SP)
-	MOVQ x+24(FP), AX
-	MOVQ AX, 24(SP)
-	CALL ·X_pthread_cleanup_push(SB)
-	RET
-
 // func Y_setjmp(t *TLS, env uintptr) (_2 int32)
 TEXT ·Y_setjmp(SB),$24-20
 	GO_ARGS
@@ -9474,47 +9459,6 @@ TEXT ·Yasprintf(SB),$40-36
 	MOVL AX, r+32(FP)
 	RET
 
-// func Yat_quick_exit(tls *TLS, __ccgo_fp_func uintptr) (r1 int32)
-TEXT ·Yat_quick_exit(SB),$32-20
-	GO_ARGS
-	NO_LOCAL_POINTERS
-	MOVQ tls+0(FP), AX	// alloc all ABI trampolines
-	MOVQ AX, 0(SP)
-	MOVQ $16, 8(SP)	// 16*(number of func ptrs in signature)
-	CALL modernc·org∕libc·TLSAlloc(SB)
-	MOVQ 16(SP), AX
-	MOVQ AX, -8(BP) // Trampolines[0]
-	MOVQ tls+0(FP), AX
-	MOVQ AX, 0(SP)
-	MOVQ -8(BP), AX
-	ADDQ $0, AX	// 16*(0-based ordinal number of the func ptr in signature)
-	MOVQ AX, 8(SP)
-	MOVQ __ccgo_fp_func+8(FP), AX	// ABI0 code ptr
-	MOVQ AX, 16(SP)
-	CALL ·__ccgo_abiInternal_at_quick_exit_0(SB)	// Create the closure for calling __ccgo_fp_func
-	MOVQ tls+0(FP), AX
-	MOVQ AX, 0(SP)
-	MOVQ -8(BP), AX // Trampolines[0]
-	ADDQ $0, AX	// 16*(0-based ordinal number of the func ptr in signature)
-	MOVQ AX, 8(SP)
-	CALL ·Xat_quick_exit(SB)
-	MOVL 16(SP), AX
-	MOVL AX, r1+16(FP)
-	MOVQ tls+0(FP), AX
-	MOVQ AX, 0(SP)
-	MOVQ $0, 8(SP)
-	CALL modernc·org∕libc·TLSFree(SB)
-	RET
-
-TEXT ·__ccgo_abi0_at_quick_exit_0(SB),$16-16
-	GO_ARGS
-	NO_LOCAL_POINTERS
-	MOVQ _0+0(FP), AX
-	MOVQ AX, 0(SP)
-	MOVQ __ccgo_fp+8(FP), AX
-	CALL *AX	// Call the ABI0 code ptr
-	RET
-
 // func Yatan(tls *TLS, x3 float64) (r float64)
 TEXT ·Yatan(SB),$24-24
 	GO_ARGS
@@ -9636,19 +9580,6 @@ TEXT ·Yatanl(SB),$24-24
 	CALL ·Xatanl(SB)
 	MOVQ 16(SP), AX
 	MOVQ AX, r+16(FP)
-	RET
-
-// func Yatexit(tls *TLS, func_ uintptr) (r int32)
-TEXT ·Yatexit(SB),$24-20
-	GO_ARGS
-	NO_LOCAL_POINTERS
-	MOVQ tls+0(FP), AX
-	MOVQ AX, 0(SP)
-	MOVQ func_+8(FP), AX
-	MOVQ AX, 8(SP)
-	CALL ·Xatexit(SB)
-	MOVL 16(SP), AX
-	MOVL AX, r+16(FP)
 	RET
 
 // func Yatof(tls *TLS, s uintptr) (r float64)
@@ -14173,29 +14104,6 @@ TEXT ·Yfopen64(SB),$32-32
 	CALL ·Xfopen64(SB)
 	MOVQ 24(SP), AX
 	MOVQ AX, r+24(FP)
-	RET
-
-// func Yfopencookie(tls *TLS, cookie uintptr, mode uintptr, iofuncs Tcookie_io_functions_t) (r uintptr)
-TEXT ·Yfopencookie(SB),$64-64
-	GO_ARGS
-	NO_LOCAL_POINTERS
-	MOVQ tls+0(FP), AX
-	MOVQ AX, 0(SP)
-	MOVQ cookie+8(FP), AX
-	MOVQ AX, 8(SP)
-	MOVQ mode+16(FP), AX
-	MOVQ AX, 16(SP)
-	MOVQ iofuncs_Fread+24(FP), AX
-	MOVQ AX, 24(SP)
-	MOVQ iofuncs_Fwrite+32(FP), AX
-	MOVQ AX, 32(SP)
-	MOVQ iofuncs_Fseek+40(FP), AX
-	MOVQ AX, 40(SP)
-	MOVQ iofuncs_Fclose1+48(FP), AX
-	MOVQ AX, 48(SP)
-	CALL ·Xfopencookie(SB)
-	MOVQ 56(SP), AX
-	MOVQ AX, r+56(FP)
 	RET
 
 // func Yfork(t *TLS) (_1 int32)
@@ -21734,23 +21642,6 @@ TEXT ·Ypsignal(SB),$24-24
 	CALL ·Xpsignal(SB)
 	RET
 
-// func Ypthread_atfork(tls *TLS, prepare, parent, child uintptr) (_2 int32)
-TEXT ·Ypthread_atfork(SB),$40-36
-	GO_ARGS
-	NO_LOCAL_POINTERS
-	MOVQ tls+0(FP), AX
-	MOVQ AX, 0(SP)
-	MOVQ prepare+8(FP), AX
-	MOVQ AX, 8(SP)
-	MOVQ parent+16(FP), AX
-	MOVQ AX, 16(SP)
-	MOVQ child+24(FP), AX
-	MOVQ AX, 24(SP)
-	CALL ·Xpthread_atfork(SB)
-	MOVL 32(SP), AX
-	MOVL AX, _2+32(FP)
-	RET
-
 // func Ypthread_attr_destroy(tls *TLS, a uintptr) (_2 int32)
 TEXT ·Ypthread_attr_destroy(SB),$24-20
 	GO_ARGS
@@ -22076,25 +21967,6 @@ TEXT ·Ypthread_condattr_setpshared(SB),$32-28
 	MOVL AX, _3+24(FP)
 	RET
 
-// func Ypthread_create(tls *TLS, res, attrp, entry, arg uintptr) (_2 int32)
-TEXT ·Ypthread_create(SB),$48-44
-	GO_ARGS
-	NO_LOCAL_POINTERS
-	MOVQ tls+0(FP), AX
-	MOVQ AX, 0(SP)
-	MOVQ res+8(FP), AX
-	MOVQ AX, 8(SP)
-	MOVQ attrp+16(FP), AX
-	MOVQ AX, 16(SP)
-	MOVQ entry+24(FP), AX
-	MOVQ AX, 24(SP)
-	MOVQ arg+32(FP), AX
-	MOVQ AX, 32(SP)
-	CALL ·Xpthread_create(SB)
-	MOVL 40(SP), AX
-	MOVL AX, _2+40(FP)
-	RET
-
 // func Ypthread_detach(tls *TLS, t uintptr) (_2 int32)
 TEXT ·Ypthread_detach(SB),$24-20
 	GO_ARGS
@@ -22209,21 +22081,6 @@ TEXT ·Ypthread_join(SB),$32-28
 	CALL ·Xpthread_join(SB)
 	MOVL 24(SP), AX
 	MOVL AX, r+24(FP)
-	RET
-
-// func Ypthread_key_create(tls *TLS, k uintptr, dtor uintptr) (_3 int32)
-TEXT ·Ypthread_key_create(SB),$32-28
-	GO_ARGS
-	NO_LOCAL_POINTERS
-	MOVQ tls+0(FP), AX
-	MOVQ AX, 0(SP)
-	MOVQ k+8(FP), AX
-	MOVQ AX, 8(SP)
-	MOVQ dtor+16(FP), AX
-	MOVQ AX, 16(SP)
-	CALL ·Xpthread_key_create(SB)
-	MOVL 24(SP), AX
-	MOVL AX, _3+24(FP)
 	RET
 
 // func Ypthread_key_delete(tls *TLS, k Tpthread_key_t) (_2 int32)
@@ -25081,23 +24938,6 @@ TEXT ·Yshutdown(SB),$24-20
 	MOVL AX, r1+16(FP)
 	RET
 
-// func Ysigaction(tls *TLS, sig int32, sa uintptr, old uintptr) (r int32)
-TEXT ·Ysigaction(SB),$40-36
-	GO_ARGS
-	NO_LOCAL_POINTERS
-	MOVQ tls+0(FP), AX
-	MOVQ AX, 0(SP)
-	MOVL sig+8(FP), AX
-	MOVL AX, 8(SP)
-	MOVQ sa+16(FP), AX
-	MOVQ AX, 16(SP)
-	MOVQ old+24(FP), AX
-	MOVQ AX, 24(SP)
-	CALL ·Xsigaction(SB)
-	MOVL 32(SP), AX
-	MOVL AX, r+32(FP)
-	RET
-
 // func Ysigaddset(tls *TLS, set uintptr, sig int32) (r int32)
 TEXT ·Ysigaddset(SB),$32-28
 	GO_ARGS
@@ -25212,21 +25052,6 @@ TEXT ·Ysigismember(SB),$32-28
 	CALL ·Xsigismember(SB)
 	MOVL 24(SP), AX
 	MOVL AX, r+24(FP)
-	RET
-
-// func Ysignal(tls *TLS, signum int32, handler uintptr) (r uintptr)
-TEXT ·Ysignal(SB),$32-32
-	GO_ARGS
-	NO_LOCAL_POINTERS
-	MOVQ tls+0(FP), AX
-	MOVQ AX, 0(SP)
-	MOVL signum+8(FP), AX
-	MOVL AX, 8(SP)
-	MOVQ handler+16(FP), AX
-	MOVQ AX, 16(SP)
-	CALL ·Xsignal(SB)
-	MOVQ 24(SP), AX
-	MOVQ AX, r+24(FP)
 	RET
 
 // func Ysignalfd(tls *TLS, fd int32, sigs uintptr, flags int32) (r int32)
