@@ -128,6 +128,37 @@ func Xfabs(tls *TLS, x float64) (r float64) {
 	return r
 }
 
+// double fma(double x, double y, double z);
+//
+// On most targets musl's fma is one instruction in inline assembly, which ccgo
+// cannot translate, so every target got the generic fma.c, a correctly rounded
+// fma in integer arithmetic. It returns x*y + z, unfused, when x or y is zero,
+// infinite or NaN, or when z is zero, and z when z alone is infinite or NaN.
+// Xfma does the same, so that NaNs and signed zeros come out as they do there,
+// and leaves the rest to math.FMA, which is correctly rounded too and compiles
+// to the instruction where there is one. Like the translated original it makes
+// no signal check.
+func Xfma(tls *TLS, x float64, y float64, z float64) (r float64) {
+	if __ccgo_strace {
+		trc("tls=%v x=%v y=%v z=%v, (%v:)", tls, x, y, z, origin(2))
+		defer func() { trc("-> %v", r) }()
+	}
+	switch {
+	case !fmaFiniteNonzero(x) || !fmaFiniteNonzero(y) || z == 0:
+		return float64(x*y) + z
+	case !fmaFiniteNonzero(z):
+		return z
+	}
+
+	return math.FMA(x, y, z)
+}
+
+// fmaFiniteNonzero reports whether x is neither zero, infinite nor NaN.
+func fmaFiniteNonzero(x float64) bool {
+	b := math.Float64bits(x) << 1 // without the sign
+	return b != 0 && b < 0x7ff<<53
+}
+
 // double sqrt(double x);
 //
 // On most targets musl's sqrt is one instruction in inline assembly, which

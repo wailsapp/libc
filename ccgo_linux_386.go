@@ -104488,7 +104488,7 @@ func _mul(tls *TLS, hi unsafe.Pointer, lo unsafe.Pointer, x Tuint64_t, y Tuint64
 	*(*Tuint64_t)(hi) = t3 + t2>>Int32FromInt32(32) + BoolUint64(t1 > *(*Tuint64_t)(lo))
 }
 
-func Xfma(tls *TLS, x1 float64, y float64, z float64) (r1 float64) {
+func ___musl_fma(tls *TLS, x1 float64, y float64, z float64) (r1 float64) {
 	if __ccgo_strace {
 		trc("tls=%v x1=%v y=%v z=%v, (%v:)", tls, x1, y, z, origin(2))
 		defer func() { trc("-> %v", r1) }()

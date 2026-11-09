@@ -208,6 +208,76 @@ func TestNativeMuslSqrt(t *testing.T) {
 	}
 }
 
+// TestNativeMuslFma checks that the native fma returns the bits the translated
+// musl original returns, NaNs, signed zeros, overflow, cancellation and
+// subnormal results included. Both return x*y + z for NaN operands. When two
+// NaNs meet in the multiplication or in the addition, IEEE 754 leaves open
+// which payload survives, and in both versions it depends on the operand order
+// the Go compiler picks, which differs between them on some targets. There
+// both results need only be NaNs.
+func TestNativeMuslFma(t *testing.T) {
+	tls := NewTLS()
+	defer tls.Close()
+
+	check := func(x, y, z float64) {
+		t.Helper()
+		g, e := Xfma(tls, x, y, z), ___musl_fma(tls, x, y, z)
+		if (math.IsNaN(x) && math.IsNaN(y) || math.IsNaN(float64(x*y)) && math.IsNaN(z)) && math.IsNaN(g) && math.IsNaN(e) {
+			return
+		}
+
+		if g, e := math.Float64bits(g), math.Float64bits(e); g != e {
+			t.Fatalf("fma(%#016x, %#016x, %#016x): got %#016x, expected %#016x",
+				math.Float64bits(x), math.Float64bits(y), math.Float64bits(z), g, e)
+		}
+	}
+	var special []float64
+	for _, v := range []uint64{
+		0, 1 << 63, // ±0
+		0x7ff0000000000000, 0xfff0000000000000, // ±Inf
+		0x7ff8000000000000, 0xfff8000000000123, 0x7ff0000000000001, // NaNs, one signaling
+		1, 0x800fffffffffffff, // subnormals
+		0x0010000000000000, 0x7fefffffffffffff, 0xffefffffffffffff, // extreme normals
+		0x3ff0000000000000, 0xbff0000000000000, 0x3ff0000000000001, 0x3fefffffffffffff, // ±1 and its neighbours
+		0x5fe0000000000000, 0x2000000000000000, // 2^511, 2^-511
+	} {
+		special = append(special, math.Float64frombits(v))
+	}
+	for _, x := range special {
+		for _, y := range special {
+			for _, z := range special {
+				check(x, y, z)
+			}
+		}
+	}
+
+	rng := rand.New(rand.NewSource(1))
+	// num returns a random double with an exponent in [lo, hi] and either sign.
+	num := func(lo, hi int) float64 {
+		return math.Ldexp(1+rng.Float64(), lo+rng.Intn(hi-lo+1)) * float64(1-2*rng.Intn(2))
+	}
+	n := 300000
+	if testing.Short() {
+		n = 30000
+	}
+	for range n {
+		check(math.Float64frombits(rng.Uint64()), math.Float64frombits(rng.Uint64()), math.Float64frombits(rng.Uint64()))
+
+		x, y := num(-60, 60), num(-60, 60)
+		p := float64(x * y)
+		check(x, y, num(-130, 130))
+		check(x, y, -p)                    // the rounding error of the product, exactly
+		check(x, y, -p*(1+0x1p-52))        // cancellation leaving a few bits
+		check(x, y, math.Nextafter(-p, 0)) // cancellation, the other side
+		check(x, y, math.Ldexp(p, -54))    // half an ulp of the product, ties
+		check(x, y, math.Ldexp(p, -53-rng.Intn(20)))
+		check(num(500, 520), num(500, 520), num(1000, 1023))       // overflow
+		check(num(-540, -520), num(-540, -520), num(-1074, -1022)) // subnormal results
+		check(num(-540, -520), num(-540, -520), 0)                 // underflow, signed zero
+		check(num(-540, -520), num(-540, -520), math.Copysign(0, -1))
+	}
+}
+
 func TestNativeMuslSignalChecks(t *testing.T) {
 	tls := NewTLS()
 	defer tls.Close()
@@ -354,6 +424,26 @@ func BenchmarkXfabs(b *testing.B) {
 			var sink float64
 			for i := 0; i < b.N; i++ {
 				sink += impl.f(tls, -1.5)
+			}
+			_ = sink
+		})
+	}
+}
+
+func BenchmarkXfma(b *testing.B) {
+	tls := NewTLS()
+	defer tls.Close()
+	for _, impl := range []struct {
+		name string
+		f    func(*TLS, float64, float64, float64) float64
+	}{
+		{"native", Xfma},
+		{"musl", ___musl_fma},
+	} {
+		b.Run(impl.name, func(b *testing.B) {
+			var sink float64
+			for i := 0; i < b.N; i++ {
+				sink += impl.f(tls, float64(i), 1.0000001, 0.5)
 			}
 			_ = sink
 		})
