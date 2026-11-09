@@ -364,3 +364,6 @@ func MemAuditAnnotate(pc uintptr, s string) {
 func MemAudit() (r []*MemAuditError) {
 	return nil
 }
+
+// tcacheFlushAll is a no-op, this allocator does not use TLS.tcache.
+func (tls *TLS) tcacheFlushAll() {}

@@ -320,3 +320,6 @@ func MemAuditStart() {}
 // It is intended only for debug/test builds. It slows down memory allocation
 // routines and it has additional memory costs.
 func MemAuditReport() error { return nil }
+
+// tcacheFlushAll is a no-op, this allocator does not use TLS.tcache.
+func (tls *TLS) tcacheFlushAll() {}

@@ -312,6 +312,19 @@ type TLS struct {
 	atExit      []uintptr // atexit handlers
 	atQuickExit []uintptr // at_quick_exit handlers
 	exitUnwind  bool
+
+	// Free malloc slots, indexed by the log of the slot size, see
+	// mem_musl.go. Unused by the libc.membrk and libc.memgrind allocators.
+	// The length is a power of two so that masking the index makes the
+	// bounds check go away.
+	tcache [16]tcacheBin
+}
+
+// tcacheBin is a stack of free malloc slots of one size, linked through their
+// first words.
+type tcacheBin struct {
+	head uintptr
+	n    int
 }
 
 var __ccgo_environOnce sync.Once
@@ -582,6 +595,7 @@ func (tls *TLS) Close() {
 	if tls.ownsPthread {
 		Xfree(tls, tls.pthread)
 	}
+	tls.tcacheFlushAll()
 }
 
 // PushJumpBuffer arms jb, which stays armed until the matching PopJumpBuffer or
