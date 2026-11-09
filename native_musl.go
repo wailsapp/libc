@@ -128,6 +128,33 @@ func Xfabs(tls *TLS, x float64) (r float64) {
 	return r
 }
 
+// double sqrt(double x);
+//
+// On most targets musl's sqrt is one instruction in inline assembly, which
+// ccgo cannot translate, so every target got the generic sqrt.c, a correctly
+// rounded square root in integer arithmetic. math.Sqrt is correctly rounded
+// too and compiles to the instruction. Like the translated original it makes
+// no signal check.
+func Xsqrt(tls *TLS, x float64) (r float64) {
+	if __ccgo_strace {
+		trc("tls=%v x=%v, (%v:)", tls, x, origin(2))
+		defer func() { trc("-> %v", r) }()
+	}
+	return math.Sqrt(x)
+}
+
+// float sqrtf(float x);
+//
+// See Xsqrt. The square root of a float rounded to double and then to float is
+// the correctly rounded float square root.
+func Xsqrtf(tls *TLS, x float32) (r float32) {
+	if __ccgo_strace {
+		trc("tls=%v x=%v, (%v:)", tls, x, origin(2))
+		defer func() { trc("-> %v", r) }()
+	}
+	return float32(math.Sqrt(float64(x)))
+}
+
 // void qsort(void *base, size_t nel, size_t width, int (*cmp)(const void *, const void *));
 func Xqsort(tls *TLS, base uintptr, nel Tsize_t, width Tsize_t, __ccgo_fp_cmp Tcmpfun) {
 	if __ccgo_strace {

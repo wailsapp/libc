@@ -111171,7 +111171,7 @@ func _mul64(tls *TLS, a Tuint64_t, b Tuint64_t) (r Tuint64_t) {
 	return ahi*bhi + ahi*blo>>int32(32) + alo*bhi>>int32(32)
 }
 
-func Xsqrt(tls *TLS, x1 float64) (r1 float64) {
+func ___musl_sqrt(tls *TLS, x1 float64) (r1 float64) {
 	if __ccgo_strace {
 		trc("tls=%v x1=%v, (%v:)", tls, x1, origin(2))
 		defer func() { trc("-> %v", r1) }()
@@ -111323,7 +111323,7 @@ func _mul321(tls *TLS, a Tuint32_t, b Tuint32_t) (r Tuint32_t) {
 
 /* see sqrt.c for more detailed comments.  */
 
-func Xsqrtf(tls *TLS, x1 float32) (r1 float32) {
+func ___musl_sqrtf(tls *TLS, x1 float32) (r1 float32) {
 	if __ccgo_strace {
 		trc("tls=%v x1=%v, (%v:)", tls, x1, origin(2))
 		defer func() { trc("-> %v", r1) }()

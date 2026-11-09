@@ -140,6 +140,74 @@ func TestNativeMuslEquivalence(t *testing.T) {
 	}
 }
 
+// TestNativeMuslSqrt checks that the native sqrt and sqrtf return the bits the
+// translated musl originals return, NaNs and their payloads included.
+func TestNativeMuslSqrt(t *testing.T) {
+	tls := NewTLS()
+	defer tls.Close()
+
+	check := func(x float64) {
+		t.Helper()
+		if g, e := math.Float64bits(Xsqrt(tls, x)), math.Float64bits(___musl_sqrt(tls, x)); g != e {
+			t.Fatalf("sqrt(%#016x): got %#016x, expected %#016x", math.Float64bits(x), g, e)
+		}
+	}
+	checkf := func(x float32) {
+		t.Helper()
+		if g, e := math.Float32bits(Xsqrtf(tls, x)), math.Float32bits(___musl_sqrtf(tls, x)); g != e {
+			t.Fatalf("sqrtf(%#08x): got %#08x, expected %#08x", math.Float32bits(x), g, e)
+		}
+	}
+	for _, v := range []uint64{
+		0, 1 << 63, // ±0
+		0x7ff0000000000000, 0xfff0000000000000, // ±Inf
+		0x7ff8000000000000, 0xfff8000000000000, 0x7ff8000000000123, 0xfffc000000000456, // quiet NaNs
+		0x7ff0000000000001, 0xfff0000000000001, 0x7ff4000000000000, // signaling NaNs
+		0x7fffffffffffffff, 0xffffffffffffffff,
+		1, 0x000fffffffffffff, 0x8000000000000001, // subnormals
+		0x0010000000000000, 0x7fefffffffffffff, // the extreme normals
+		0x3ff0000000000000, 0xbff0000000000000, 0x4000000000000000, 0x4010000000000000, // 1, -1, 2, 4
+	} {
+		check(math.Float64frombits(v))
+	}
+	for _, v := range []uint32{
+		0, 1 << 31, 0x7f800000, 0xff800000,
+		0x7fc00000, 0xffc00000, 0x7fc00123, 0xffe00456,
+		0x7f800001, 0xff800001, 0x7fa00000,
+		0x7fffffff, 0xffffffff,
+		1, 0x007fffff, 0x80000001,
+		0x00800000, 0x7f7fffff,
+		0x3f800000, 0xbf800000, 0x40000000, 0x40800000,
+	} {
+		checkf(math.Float32frombits(v))
+	}
+
+	rng := rand.New(rand.NewSource(1))
+	n := 1000000
+	if testing.Short() {
+		n = 100000
+	}
+	for range n {
+		u := rng.Uint64()
+		check(math.Float64frombits(u))                       // anything, mostly normals of either sign
+		check(math.Float64frombits(u & (1<<52 - 1)))         // a subnormal
+		check(math.Float64frombits(u&(1<<52-1) | 0x7ff<<52)) // Inf or a NaN with a random payload
+		k := float64(u >> 38)                                // squares are exact, their neighbours round
+		check(k * k)
+		check(math.Nextafter(k*k, 0))
+		check(math.Nextafter(k*k, math.Inf(1)))
+
+		w := uint32(u)
+		checkf(math.Float32frombits(w))
+		checkf(math.Float32frombits(w & (1<<23 - 1)))
+		checkf(math.Float32frombits(w&(1<<23-1) | 0xff<<23))
+		kf := float32(w >> 20)
+		checkf(kf * kf)
+		checkf(math.Nextafter32(kf*kf, 0))
+		checkf(math.Nextafter32(kf*kf, float32(math.Inf(1))))
+	}
+}
+
 func TestNativeMuslSignalChecks(t *testing.T) {
 	tls := NewTLS()
 	defer tls.Close()
@@ -286,6 +354,46 @@ func BenchmarkXfabs(b *testing.B) {
 			var sink float64
 			for i := 0; i < b.N; i++ {
 				sink += impl.f(tls, -1.5)
+			}
+			_ = sink
+		})
+	}
+}
+
+func BenchmarkXsqrt(b *testing.B) {
+	tls := NewTLS()
+	defer tls.Close()
+	for _, impl := range []struct {
+		name string
+		f    func(*TLS, float64) float64
+	}{
+		{"native", Xsqrt},
+		{"musl", ___musl_sqrt},
+	} {
+		b.Run(impl.name, func(b *testing.B) {
+			var sink float64
+			for i := 0; i < b.N; i++ {
+				sink += impl.f(tls, float64(i))
+			}
+			_ = sink
+		})
+	}
+}
+
+func BenchmarkXsqrtf(b *testing.B) {
+	tls := NewTLS()
+	defer tls.Close()
+	for _, impl := range []struct {
+		name string
+		f    func(*TLS, float32) float32
+	}{
+		{"native", Xsqrtf},
+		{"musl", ___musl_sqrtf},
+	} {
+		b.Run(impl.name, func(b *testing.B) {
+			var sink float32
+			for i := 0; i < b.N; i++ {
+				sink += impl.f(tls, float32(i))
 			}
 			_ = sink
 		})
