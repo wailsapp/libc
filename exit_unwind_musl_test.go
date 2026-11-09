@@ -7,10 +7,16 @@
 package libc // import "modernc.org/libc"
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"os"
+	"os/exec"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -257,4 +263,74 @@ func TestExitUnwindOff(t *testing.T) {
 	if len(tls.atExit) != 0 {
 		t.Fatalf("%d TLS handlers, expected 0", len(tls.atExit))
 	}
+}
+
+// TestExitUnwindPromote checks that PromoteExitHandlers moves the handlers to
+// the process as if they were registered at the time of the call. The
+// handlers run at the end of a child, whose output shows their order.
+func TestExitUnwindPromote(t *testing.T) {
+	if s := os.Getenv("LIBC_TEST_PROMOTE"); s != "" {
+		exitUnwindPromoteChild(s)
+		panic("unreachable")
+	}
+
+	q := []string{"error: PromoteExitHandlers: 1 at_quick_exit handlers dropped, the process has room for 32"}
+	for i := 31; i >= 1; i-- {
+		q = append(q, fmt.Sprintf("q%d", i))
+	}
+	q = append(q, "q0", "")
+	for _, v := range []struct{ mode, out string }{
+		{"exit", "later\npromoted b\npromoted a\nfirst\ngo\n"},
+		{"quick", strings.Join(q, "\n")},
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestExitUnwindPromote$")
+		cmd.Env = append(os.Environ(), "LIBC_TEST_PROMOTE="+v.mode)
+		out, err := cmd.Output()
+		cancel()
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) || ee.ExitCode() != 42 {
+			t.Errorf("%s: %v, expected exit status 42", v.mode, err)
+		}
+		if g, e := string(out), v.out; g != e {
+			t.Errorf("%s: output %q, expected %q", v.mode, g, e)
+		}
+	}
+}
+
+// exitUnwindPromoteChild registers handlers with the process, promotes others
+// from a TLS under SetExitUnwind and exits. The handlers write to fd 1 directly,
+// since quick_exit does not flush stdio.
+func exitUnwindPromoteChild(mode string) {
+	tls := NewTLS()
+	write := func(s string) { unix.Write(1, []byte(s+"\n")) }
+	say := func(s string) uintptr { return cFunc(func(*TLS) { write(s) }) }
+	promote := func(tls *TLS) {
+		if err := tls.PromoteExitHandlers(); err != nil {
+			write("error: " + err.Error())
+		}
+	}
+	ctor := NewTLS()
+	ctor.SetExitUnwind(true)
+	switch mode {
+	case "exit":
+		Xatexit(tls, say("first"))
+		Xatexit(ctor, say("promoted a"))
+		Xatexit(ctor, say("promoted b"))
+		promote(ctor)
+		promote(ctor) // nothing left
+		ctor.Close()
+		Xatexit(tls, say("later"))
+		AtExit(func() { write("go") })
+		Xexit(tls, 42)
+	case "quick":
+		Xat_quick_exit(tls, say("q0"))
+		for i := 1; i <= 32; i++ { // the last one does not fit
+			Xat_quick_exit(ctor, say(fmt.Sprintf("q%d", i)))
+		}
+		promote(ctor)
+		ctor.Close()
+		Xquick_exit(tls, 42)
+	}
+	os.Exit(1)
 }

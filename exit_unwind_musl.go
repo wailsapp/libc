@@ -67,6 +67,41 @@ func (tls *TLS) SetExitUnwind(on bool) {
 	tls.exitUnwind = on
 }
 
+// PromoteExitHandlers moves the atexit and at_quick_exit handlers registered
+// with tls under SetExitUnwind to the process, in registration order, as if
+// the C program had registered them with the process at the time of the call.
+// So they run when the process exits, newest first among its handlers, and
+// before the functions registered by AtExit. A host that runs a C program's
+// constructors under SetExitUnwind uses it to keep the handlers they register
+// once the constructors have succeeded.
+//
+// The process has room for 32 at_quick_exit handlers, as in musl. Handlers
+// that do not fit are dropped and reported in the error, the others are
+// promoted. Nothing is left on tls, so a second call has nothing to do.
+func (tls *TLS) PromoteExitHandlers() error {
+	on := tls.exitUnwind
+	tls.exitUnwind = false
+
+	defer func() { tls.exitUnwind = on }()
+
+	for _, f := range tls.atExit {
+		Xatexit(tls, f)
+	}
+	tls.atExit = nil
+	dropped := 0
+	for _, f := range tls.atQuickExit {
+		if Xat_quick_exit(tls, f) != 0 {
+			dropped++
+		}
+	}
+	tls.atQuickExit = nil
+	if dropped != 0 {
+		return fmt.Errorf("PromoteExitHandlers: %d at_quick_exit handlers dropped, the process has room for 32", dropped)
+	}
+
+	return nil
+}
+
 // runExitHandlers calls the C functions in *list, newest first, removing each
 // before calling it.
 func (tls *TLS) runExitHandlers(list *[]uintptr) {
