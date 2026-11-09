@@ -313,6 +313,8 @@ type TLS struct {
 	atQuickExit []uintptr // at_quick_exit handlers
 	exitUnwind  bool
 
+	allocaSeq uintptr // numbers the alloca regions, see TLSCheckpoint
+
 	// Free malloc slots, indexed by the log of the slot size, see
 	// mem_musl.go. Unused by the libc.membrk and libc.memgrind allocators.
 	// The length is a power of two so that masking the index makes the
@@ -501,6 +503,29 @@ func (tls *TLS) allocSlow(n0 int) (r uintptr) {
 	tls.stack = append(tls.stack, tlsStackSlot{p: r, sz: Xmalloc_usable_size(tls, r)})
 	tls.sp++
 	return r
+}
+
+// tlsCheckpointStack is the TLS.Alloc part of a TLSCheckpoint.
+type tlsCheckpointStack struct {
+	sp uintptr // TLS.sp
+}
+
+func (tls *TLS) stackCheckpoint() tlsCheckpointStack {
+	return tlsCheckpointStack{sp: uintptr(tls.sp)}
+}
+
+func (tls *TLS) checkStackRollback(c tlsCheckpointStack) error {
+	if c.sp > uintptr(tls.sp) {
+		return errTLSCheckpointNotLive
+	}
+
+	return nil
+}
+
+// stackRollback leaves the TLS.Alloc slots from c.sp on allocated, for reuse,
+// as Free does.
+func (tls *TLS) stackRollback(c tlsCheckpointStack) {
+	tls.sp = int(c.sp)
 }
 
 // Free manages memory of the preceding TLS.Alloc()
