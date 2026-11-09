@@ -172,6 +172,23 @@ func init() {
 	X__libc.Fpage_size = Tsize_t(os.Getpagesize())
 }
 
+// musl's stdio locks a FILE only when its lock word is not negative. The
+// standard streams start at -1, and fopen, fdopen, fmemopen and
+// open_memstream set it to -1 while libc.threaded is zero. musl's
+// pthread_create sets libc.threaded and clears the lock words of the open
+// FILEs before it starts the first thread, but the hand-written Xpthread_create
+// does not, and every TLS may be a thread anyway. Without locks, two TLSs
+// writing to the same FILE corrupt its buffer pointers and write past its
+// buffer. So stdio locks from the start, as it does in a musl program once
+// it has created a thread. Doing it later would race with a stdio call
+// already in progress on another TLS.
+func init() {
+	X__libc.Fthreaded = 1
+	X__stdin_FILE.Flock = 0
+	X__stdout_FILE.Flock = 0
+	X__stderr_FILE.Flock = 0
+}
+
 // RawMem64 represents the biggest uint64 array the runtime can handle.
 type RawMem64 [unsafe.Sizeof(RawMem{}) / unsafe.Sizeof(uint64(0))]uint64
 

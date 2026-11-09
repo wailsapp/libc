@@ -33,9 +33,9 @@ func TestIssue53Flockfile(t *testing.T) {
 	// Not deferred: a failed assertion would leave f locked and fclose would
 	// then block on it.
 
-	// Files start out unlocked and without locking.
-	if g := issue53FileLock(f); g >= 0 {
-		t.Fatalf("lock word %v, expected < 0", g)
+	// Files start out unlocked, with locking on, see TestStdioLocks.
+	if g := issue53FileLock(f); g != 0 {
+		t.Fatalf("lock word %v, expected 0", g)
 	}
 
 	// The owner can lock recursively.
