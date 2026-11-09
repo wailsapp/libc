@@ -290,6 +290,11 @@ func main() {
 			"-hide", "__libc_sigaction", // implemented in libc_musl.go, https://gitlab.com/cznic/libc/-/issues/53
 		}
 		switch target {
+		case "linux/amd64":
+			// struct epoll_event is packed on x86_64 only, and ccgo ignores
+			// packing. The overlay src/linux/epoll.c converts between the
+			// two layouts, see 6a295cb0.
+			args = append(args, "--no-packed-warning=epoll_event")
 		case "linux/s390x":
 			args = append(args, "-hide", "__mmap")
 		}
