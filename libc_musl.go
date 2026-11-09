@@ -290,6 +290,11 @@ type TLS struct {
 	allocaEnd    uintptr // the end of the current chunk, zero before the first chunk
 
 	started bool // by Xpthread_create, whose goroutine ends the thread
+
+	// SetExitUnwind.
+	atExit      []uintptr // atexit handlers
+	atQuickExit []uintptr // at_quick_exit handlers
+	exitUnwind  bool
 }
 
 var __ccgo_environOnce sync.Once
@@ -620,8 +625,12 @@ func (tls *TLS) Longjmp(jb uintptr, val int32) {
 // Xexit implements exit(3) in musl's order: the atexit handlers, newest first,
 // then the functions registered by AtExit, then the flush of every stdio
 // stream, then the end of the process. A handler may register more handlers,
-// which run next, so no lock is held while one runs.
+// which run next, so no lock is held while one runs. See also SetExitUnwind.
 func Xexit(tls *TLS, code int32) {
+	if tls != nil && tls.exitUnwind {
+		tls.exitUnwound(code)
+	}
+
 	for {
 		atExitHandlersMu.Lock()
 		n := len(atExitHandlers)
@@ -669,8 +678,13 @@ var abort Tsigaction
 // does and as the netbsd Xabort explains: a process-directed kill(2) is
 // asynchronous and the calling thread can run on before it lands. With
 // SIG_DFL installed the kernel terminates the process in tgkill; the
-// process-directed kill and the panic are unreachable fallbacks.
+// process-directed kill and the panic are unreachable fallbacks. See also
+// SetExitUnwind.
 func Xabort(tls *TLS) {
+	if tls != nil && tls.exitUnwind {
+		panic(ExitError{Status: 128 + SIGABRT, Abort: true})
+	}
+
 	___libc_sigaction(tls, SIGABRT, uintptr(unsafe.Pointer(&abort)), 0)
 	resetSigDfl(SIGABRT)
 	unix.Tgkill(unix.Getpid(), unix.Gettid(), unix.Signal(SIGABRT))
@@ -1140,7 +1154,13 @@ var (
 	atExitHandlers   []uintptr
 )
 
+// Xatexit registers func_ with the process, or with tls under SetExitUnwind.
 func Xatexit(tls *TLS, func_ uintptr) (r int32) {
+	if tls != nil && tls.exitUnwind {
+		tls.atExit = append(tls.atExit, func_)
+		return 0
+	}
+
 	atExitHandlersMu.Lock()
 	atExitHandlers = append(atExitHandlers, func_)
 	atExitHandlersMu.Unlock()
