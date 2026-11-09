@@ -278,6 +278,79 @@ func TestNativeMuslFma(t *testing.T) {
 	}
 }
 
+// TestNativeMuslStrcspnShort checks strcspn against the translated musl original
+// for reject sets of up to four bytes, the one and two byte ones taking the
+// word-at-a-time path. Small alphabets make matches likely at every offset,
+// alignment and position in a word, and produce sets with repeated bytes.
+func TestNativeMuslStrcspnShort(t *testing.T) {
+	tls := NewTLS()
+	defer tls.Close()
+
+	const bufSize = 512
+	s := Xmalloc(tls, bufSize)
+	c := Xmalloc(tls, 8)
+	defer Xfree(tls, s)
+	defer Xfree(tls, c)
+	sb := unsafe.Slice((*byte)(unsafe.Pointer(s)), bufSize)
+	cb := unsafe.Slice((*byte)(unsafe.Pointer(c)), 8)
+	rng := rand.New(rand.NewSource(1))
+	for _, alphabet := range []string{"ab", "abc\x80\xff", "aA", "\x01\x7f\x80\xfe\xff"} {
+		for range 20000 {
+			off := rng.Intn(16)
+			n := rng.Intn(100)
+			for i := range n {
+				sb[off+i] = alphabet[rng.Intn(len(alphabet))]
+				if rng.Intn(4) == 0 {
+					sb[off+i] = byte(1 + rng.Intn(255))
+				}
+			}
+			sb[off+n] = 0
+			nc := rng.Intn(5)
+			for i := range nc {
+				cb[i] = alphabet[rng.Intn(len(alphabet))]
+			}
+			cb[nc] = 0
+			if g, e := Xstrcspn(tls, s+uintptr(off), c), ___musl_strcspn(tls, s+uintptr(off), c); g != e {
+				t.Fatalf("strcspn(%q, %q): got %d, expected %d", sb[off:off+n], cb[:nc], g, e)
+			}
+		}
+	}
+}
+
+// TestNativeMuslStrcspnGuardPage checks that strcspn with one and two byte
+// reject sets does not read past the page holding the terminating NUL: the
+// NUL is the last byte before a PROT_NONE guard page.
+func TestNativeMuslStrcspnGuardPage(t *testing.T) {
+	tls := NewTLS()
+	defer tls.Close()
+
+	pg := os.Getpagesize()
+	mem, err := unix.Mmap(-1, 0, 2*pg, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_ANON|unix.MAP_PRIVATE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Munmap(mem)
+	if err := unix.Mprotect(mem[pg:], unix.PROT_NONE); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i < pg-1; i++ {
+		mem[i] = 'x'
+	}
+	mem[pg-1] = 0
+	c := Xmalloc(tls, 3)
+	defer Xfree(tls, c)
+	end := uintptr(unsafe.Pointer(&mem[0])) + uintptr(pg)
+	for _, set := range []string{"y", "yz", "\x80"} {
+		copy(unsafe.Slice((*byte)(unsafe.Pointer(c)), 3), set+"\x00")
+		for n := 0; n < 70; n++ {
+			if g := Xstrcspn(tls, end-uintptr(n)-1, c); g != Tsize_t(n) {
+				t.Fatalf("strcspn(%d x's, %q): got %d", n, set, g)
+			}
+		}
+	}
+}
+
 func TestNativeMuslSignalChecks(t *testing.T) {
 	tls := NewTLS()
 	defer tls.Close()
@@ -303,6 +376,10 @@ func TestNativeMuslSignalChecks(t *testing.T) {
 	copy(unsafe.Slice((*byte)(unsafe.Pointer(s)), 4), "abc\x00")
 	copy(unsafe.Slice((*byte)(unsafe.Pointer(c)), 2), "x\x00")
 	check("strcspn", func() { Xstrcspn(tls, s, c) })
+	c3 := Xmalloc(tls, 4)
+	defer Xfree(tls, c3)
+	copy(unsafe.Slice((*byte)(unsafe.Pointer(c3)), 4), "xyz\x00")
+	check("strcspn, three bytes", func() { Xstrcspn(tls, s, c3) })
 }
 
 var benchSizes = []int{8, 32, 512, 4096, 65536}
