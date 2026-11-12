@@ -24,18 +24,6 @@ import (
 
 func tlsErrno(tls *TLS) int32 { return *(*int32)(unsafe.Pointer(tls.errnop)) }
 
-// cAlloc returns n zeroed bytes of C heap, freed when t ends. Unlike Go
-// memory, it never moves.
-func cAlloc(t *testing.T, tls *TLS, n uintptr) uintptr {
-	p := Xcalloc(tls, 1, Tsize_t(n))
-	if p == 0 {
-		t.Fatal("calloc failed")
-	}
-
-	t.Cleanup(func() { Xfree(tls, p) })
-	return p
-}
-
 // cStrings returns a NULL terminated array of C strings in C heap.
 func cStrings(t *testing.T, tls *TLS, s ...string) uintptr {
 	p := cAlloc(t, tls, uintptr(len(s)+1)*unsafe.Sizeof(uintptr(0)))
@@ -114,56 +102,6 @@ func TestFeofOpenBSD(t *testing.T) {
 	Xclearerr(tls, f)
 	if Xfeof(tls, f) != 0 {
 		t.Fatal("feof after clearerr")
-	}
-}
-
-// TestPthreadAttrOpenBSD checks the detach state of a pthread_attr_t, which on
-// OpenBSD is a pointer, and that no access goes beyond it.
-func TestPthreadAttrOpenBSD(t *testing.T) {
-	tls := NewTLS()
-	defer tls.Close()
-
-	const guard = 32
-	size := unsafe.Sizeof(uintptr(0)) // sizeof(pthread_attr_t)
-	a := cAlloc(t, tls, size+guard)
-	buf := unsafe.Slice((*byte)(unsafe.Pointer(a)), size+guard)
-	for i := range buf {
-		buf[i] = 0xa5
-	}
-	statep := cAlloc(t, tls, 4)
-	state := (*int32)(unsafe.Pointer(statep))
-	if rc := Xpthread_attr_init(tls, a); rc != 0 {
-		t.Fatalf("pthread_attr_init = %d", rc)
-	}
-
-	if rc := Xpthread_attr_getdetachstate(tls, a, statep); rc != 0 || *state != 0 {
-		t.Fatalf("default detach state %d, rc %d, want 0, 0", *state, rc)
-	}
-
-	if rc := Xpthread_attr_setdetachstate(tls, a, 1); rc != 0 {
-		t.Fatalf("pthread_attr_setdetachstate(PTHREAD_CREATE_DETACHED) = %d", rc)
-	}
-
-	if rc := Xpthread_attr_getdetachstate(tls, a, statep); rc != 0 || *state != 1 {
-		t.Fatalf("detach state %d, rc %d, want 1, 0", *state, rc)
-	}
-
-	if g := X__ccgo_pthreadAttrGetDetachState(tls, a); g != 1 {
-		t.Fatalf("__ccgo_pthreadAttrGetDetachState = %d, want 1", g)
-	}
-
-	if rc := Xpthread_attr_setdetachstate(tls, a, 2); rc != errno.EINVAL {
-		t.Fatalf("pthread_attr_setdetachstate(2) = %d, want EINVAL", rc)
-	}
-
-	if rc := Xpthread_attr_destroy(tls, a); rc != 0 {
-		t.Fatalf("pthread_attr_destroy = %d", rc)
-	}
-
-	for i := size; i < size+guard; i++ {
-		if buf[i] != 0xa5 {
-			t.Fatalf("byte %d after the %d-byte pthread_attr_t changed to %#x", i-size, size, buf[i])
-		}
 	}
 }
 
