@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build netbsd || openbsd
+//go:build freebsd || netbsd || openbsd
 
 package libc // import "modernc.org/libc"
 
@@ -21,7 +21,8 @@ func cGetenv(tls *TLS, name string) (string, bool) {
 }
 
 // TestSetenvBSD checks setenv and unsetenv against getenv, the environ array
-// and the local time of localtime.
+// and the local time of localtime. FreeBSD's are musl's, the others those of
+// setenv_bsd.go.
 func TestSetenvBSD(t *testing.T) {
 	tls := NewTLS()
 	defer tls.Close()

@@ -1811,11 +1811,41 @@ func X__env_rm_add(tls *TLS, old uintptr, new uintptr) { /* setenv.c:5:6: */
 }
 
 // int unsetenv(const char *name);
+//
+// It is musl's unsetenv. It removes every entry of name from environ and
+// frees those that setenv allocated, which __env_rm_add tracks.
 func Xunsetenv(t *TLS, name uintptr) int32 {
 	if __ccgo_strace {
 		trc("t=%v name=%v, (%v:)", t, name, origin(2))
 	}
-	panic(todo(""))
+	if name == 0 {
+		t.setErrno(errno.EINVAL)
+		return -1
+	}
+
+	l := X__strchrnul(t, name, '=') - name
+	if l == 0 || *(*byte)(unsafe.Pointer(name + l)) != 0 {
+		t.setErrno(errno.EINVAL)
+		return -1
+	}
+
+	p := Environ()
+	w := p
+	for r := p; ; r += uintptrSize {
+		e := *(*uintptr)(unsafe.Pointer(r))
+		if e == 0 {
+			*(*uintptr)(unsafe.Pointer(w)) = 0
+			return 0
+		}
+
+		if Xstrncmp(t, name, e, size_t(l)) == 0 && *(*byte)(unsafe.Pointer(e + l)) == '=' {
+			X__env_rm_add(t, e, 0)
+			continue
+		}
+
+		*(*uintptr)(unsafe.Pointer(w)) = e
+		w += uintptrSize
+	}
 }
 
 // int pause(void);
