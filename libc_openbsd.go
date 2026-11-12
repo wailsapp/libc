@@ -3044,6 +3044,8 @@ const (
 	ftwD   = 1 // FTW_D, a directory
 	ftwDNR = 2 // FTW_DNR, a directory that cannot be read
 	ftwNS  = 4 // FTW_NS, stat failed
+
+	ftwMaxFDs = 64 // OPEN_MAX of <sys/syslimits.h>, the largest nfds ftw accepts
 )
 
 // int ftw(const char *path, int (*fn)(const char *, const struct stat *, int), int nfds);
@@ -3052,14 +3054,15 @@ const (
 // FTW_NS with its lstat data, visits directories before their entries, and
 // reports a directory it cannot read first as FTW_D, then as FTW_DNR. A
 // directory that is its own ancestor ends the walk with -1 and ELOOP. Entries
-// come in directory order. nfds must be positive but otherwise does not
-// matter: at most one directory is open at a time.
+// come in directory order. nfds must be in [1, OPEN_MAX], 64, or ftw fails
+// with EINVAL, but otherwise does not matter: at most one directory is open at
+// a time.
 func Xftw(tls *TLS, path, fn uintptr, nfds int32) (r int32) {
 	if __ccgo_strace {
 		trc("tls=%v path=%v fn=%v nfds=%v, (%v:)", tls, path, fn, nfds, origin(2))
 		defer func() { trc("-> %v", r) }()
 	}
-	if nfds < 1 {
+	if nfds < 1 || nfds > ftwMaxFDs {
 		tls.setErrno(errno.EINVAL)
 		return -1
 	}

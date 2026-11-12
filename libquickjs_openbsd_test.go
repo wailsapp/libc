@@ -205,6 +205,8 @@ func TestFtwOpenBSD(t *testing.T) {
 		{"c", 10, -1, errno.ELOOP, "c 1 40000|c/x 1 40000"},
 		{"missing", 10, 0, 0, "missing 4 0"},
 		{"t", 0, -1, errno.EINVAL, ""},
+		{"t", 65, -1, errno.EINVAL, ""},
+		{"t/f", 64, 0, 0, "t/f 0 100000"},
 		{"t/f", 10, 0, 0, "t/f 0 100000"},
 	} {
 		r, e, got := walk(v.path, v.nfds)
