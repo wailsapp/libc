@@ -14,6 +14,8 @@ import (
 	"modernc.org/libc/pthread"
 )
 
+func tlsErrno(tls *TLS) int32 { return *(*int32)(unsafe.Pointer(tls.errnop)) }
+
 // cAlloc returns n zeroed bytes of C heap, freed when t ends. Unlike Go
 // memory, it never moves.
 func cAlloc(t *testing.T, tls *TLS, n uintptr) uintptr {

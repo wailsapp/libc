@@ -22,8 +22,6 @@ import (
 // The functions libquickjs needs on OpenBSD. Where it matters, the expected
 // results are those of OpenBSD 8.0's own libc, measured with a C program.
 
-func tlsErrno(tls *TLS) int32 { return *(*int32)(unsafe.Pointer(tls.errnop)) }
-
 // cStrings returns a NULL terminated array of C strings in C heap.
 func cStrings(t *testing.T, tls *TLS, s ...string) uintptr {
 	p := cAlloc(t, tls, uintptr(len(s)+1)*unsafe.Sizeof(uintptr(0)))
