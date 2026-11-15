@@ -2055,24 +2055,3 @@ const (
 	ftwMaxFDs      = 128   // OPEN_MAX of <sys/syslimits.h>, the largest nfds ftw accepts
 	ftwFollowLinks = false // ftw reports symbolic links below the root as FTW_SL
 )
-
-// clock_t clock(void);
-//
-// Like NetBSD's, it returns the processor time of the process, user and
-// system, from getrusage in CLOCKS_PER_SEC units, 100 a second.
-func Xclock(t *TLS) (r time.Clock_t) {
-	if __ccgo_strace {
-		trc("t=%v, (%v:)", t, origin(2))
-		defer func() { trc("-> %v", r) }()
-	}
-	var ru unix.Rusage
-	if err := unix.Getrusage(unix.RUSAGE_SELF, &ru); err != nil {
-		t.setErrno(err)
-		return ^time.Clock_t(0) // (clock_t)-1
-	}
-
-	ticks := func(tv unix.Timeval) int64 {
-		return int64(tv.Sec)*time.CLOCKS_PER_SEC + int64(tv.Usec)/(1000000/time.CLOCKS_PER_SEC)
-	}
-	return time.Clock_t(ticks(ru.Utime) + ticks(ru.Stime))
-}
