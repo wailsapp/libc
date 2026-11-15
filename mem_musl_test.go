@@ -19,22 +19,71 @@ import (
 // count matches the length of its list, whose slots all have the bin's size.
 func tcacheCheck(t *testing.T, tls *TLS) {
 	t.Helper()
-	for log := range tls.tcache {
-		b := &tls.tcache[log]
+	for i := range tls.tcache {
+		b := &tls.tcache[i]
 		n := 0
 		for p := b.head; p != 0; p = *(*uintptr)(unsafe.Pointer(p)) {
-			if g, e := memory.UintptrUsableSize(p), 1<<log; g != e {
-				t.Fatalf("bin %d: slot %#x of %d bytes", log, p, g)
+			if g, e := memory.UintptrUsableSize(p), int(tcacheClasses.size[i]); g != e {
+				t.Fatalf("bin %d: slot %#x of %d bytes, want %d", i, p, g, e)
 			}
 			n++
 		}
 		switch {
 		case n != b.n:
-			t.Fatalf("bin %d: n=%d, %d slots", log, b.n, n)
-		case n != 0 && (log > tcacheMaxLog || n > tcacheBinBytes>>log):
-			t.Fatalf("bin %d: %d slots", log, n)
+			t.Fatalf("bin %d: n=%d, %d slots", i, b.n, n)
+		case n > int(tcacheClasses.max[i]):
+			t.Fatalf("bin %d: %d slots", i, n)
 		}
 	}
+}
+
+// TestTcacheClasses checks that the bins match the size classes of
+// modernc.org/memory: for every n up to tcacheMaxSize, the slot size of the bin
+// of n is memory.UsableSizeFor(n) and the usable size of the blocks the
+// allocator and malloc return for n, and that a slot of that size, when freed,
+// goes back to the same bin.
+func TestTcacheClasses(t *testing.T) {
+	tls := NewTLS()
+	defer tls.Close()
+
+	for n := 1; n <= tcacheMaxSize; n++ {
+		i := tcacheClasses.bin[(n-1)/int(mallocAlign)]
+		size := int(tcacheClasses.size[i])
+		allocatorMu.Lock()
+		p, err := allocator.UintptrMalloc(n)
+		us := memory.UintptrUsableSize(p)
+		allocator.UintptrFree(p)
+		allocatorMu.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		q := Xmalloc(tls, Tsize_t(n))
+		mus := int(UsableSize(q))
+		Xfree(tls, q)
+		if size < n || size != memory.UsableSizeFor(n) || size != us || size != mus {
+			t.Fatalf("n=%d: bin %d of %d bytes, UsableSizeFor %d, allocator block %d, malloc block %d bytes", n, i, size, memory.UsableSizeFor(n), us, mus)
+		}
+	}
+	bins := 0
+	for i, size := range tcacheClasses.size {
+		if size == 0 {
+			if tcacheClasses.max[i] != 0 {
+				t.Fatalf("unused bin %d: max %d", i, tcacheClasses.max[i])
+			}
+			continue
+		}
+
+		bins++
+		if g := int(tcacheClasses.bin[(size-1)/uint32(mallocAlign)]); g != i {
+			t.Fatalf("bin %d: a slot of %d bytes goes back to bin %d", i, size, g)
+		}
+
+		if g, e := int(tcacheClasses.max[i]), tcacheBinBytes/int(size); g != e || g < 2 {
+			t.Fatalf("bin %d of %d bytes: max %d, want %d", i, size, g, e)
+		}
+	}
+	t.Logf("%d bins", bins)
 }
 
 // TestTcache checks the sizes, uniqueness, contents and alignment of blocks
@@ -156,9 +205,9 @@ func TestTcache(t *testing.T) {
 		tcacheCheck(t, tls2)
 	}
 	tls2.tcacheFlushAll()
-	for log := range tls2.tcache {
-		if b := &tls2.tcache[log]; b.head != 0 || b.n != 0 {
-			t.Fatalf("bin %d not empty after tcacheFlushAll: %+v", log, *b)
+	for i := range tls2.tcache {
+		if b := &tls2.tcache[i]; b.head != 0 || b.n != 0 {
+			t.Fatalf("bin %d not empty after tcacheFlushAll: %+v", i, *b)
 		}
 	}
 }

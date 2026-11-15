@@ -315,11 +315,11 @@ type TLS struct {
 
 	allocaSeq uintptr // numbers the alloca regions, see TLSCheckpoint
 
-	// Free malloc slots, indexed by the log of the slot size, see
-	// mem_musl.go. Unused by the libc.membrk and libc.memgrind allocators.
-	// The length is a power of two so that masking the index makes the
-	// bounds check go away.
-	tcache [16]tcacheBin
+	// Free malloc slots, a bin for each size class of modernc.org/memory
+	// up to tcacheMaxSize, see mem_musl.go. Unused by the libc.membrk and
+	// libc.memgrind allocators. The length is a power of two so that
+	// masking the index makes the bounds check go away.
+	tcache [32]tcacheBin
 }
 
 // tcacheBin is a stack of free malloc slots of one size, linked through their

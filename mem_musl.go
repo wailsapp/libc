@@ -22,53 +22,96 @@ const (
 
 // Each TLS caches free slots of up to tcacheMaxSize bytes, so that most mallocs
 // and frees of small blocks take no lock. A slot freed through a TLS goes to
-// its cache, whichever TLS allocated it. A cache of slots of size s holds at
-// most tcacheBinBytes/s of them. When it is empty, malloc takes half that many
-// from the allocator at once, and when it is full, free gives back half. Close
-// gives back all. Slots in caches count as allocated in MemStat.
+// its cache, whichever TLS allocated it. The cache has a bin for each size
+// class of modernc.org/memory up to tcacheMaxSize, see tcacheClasses. A bin of
+// slots of size s holds at most tcacheBinBytes/s of them. When it is empty,
+// malloc takes half that many from the allocator at once, and when it is full,
+// free gives back half. Close gives back all. Slots in caches count as
+// allocated in MemStat.
 //
 // A TLS is not safe for concurrent use, so its cache needs no lock. Callers
 // with no TLS of their own pass nil and use the allocator directly.
 const (
 	tcacheBinBytes = 4 << 10
-	tcacheMaxLog   = 10
-	tcacheMask     = uint(len(TLS{}.tcache) - 1)
-	tcacheMaxSize  = 1 << tcacheMaxLog
+	tcacheBins     = len(TLS{}.tcache)
+	tcacheMaxSize  = 1 << 10
 	mallocAlign    = 2 * unsafe.Sizeof(uintptr(0)) // as in modernc.org/memory
 )
 
-// tcacheLog returns the log of the size of the slot malloc uses for 0 < n <=
-// tcacheMaxSize bytes, as modernc.org/memory picks it.
-func tcacheLog(n Tsize_t) uint {
-	return uint(mbits.Len(uint((uintptr(n)+mallocAlign-1)&^(mallocAlign-1) - 1)))
+// tcacheClasses maps requests to bins. A request for 0 < n <= tcacheMaxSize
+// bytes goes to bin i = bin[(n-1)/mallocAlign], which caches slots of size[i]
+// bytes, at most max[i] of them. The sizes come from memory.UsableSizeFor, so
+// size[i] is the size class modernc.org/memory serves the request from, and
+// a slot whose usable size is size[i] goes back to bin i when freed.
+//
+// tcacheClasses is a variable with an initializer, not one filled by init, so
+// that it is ready before any variable initializer of this package that calls
+// malloc runs.
+var tcacheClasses = newTcacheClasses()
+
+type tcacheClassTable struct {
+	bin  [tcacheMaxSize / mallocAlign]uint8
+	size [tcacheBins]uint32
+	max  [tcacheBins]uint32
 }
+
+func newTcacheClasses() (t tcacheClassTable) {
+	n := 0
+	for i := range t.bin {
+		rq := (i + 1) * int(mallocAlign)
+		s := memory.UsableSizeFor(rq)
+		if s < rq || s > tcacheMaxSize {
+			panic("internal error: unexpected size class")
+		}
+
+		if n == 0 || s != int(t.size[n-1]) {
+			if n == tcacheBins {
+				panic("internal error: more size classes than tcache bins")
+			}
+
+			t.size[n] = uint32(s)
+			t.max[n] = uint32(tcacheBinBytes / s)
+			n++
+		}
+		t.bin[i] = uint8(n - 1)
+	}
+	return t
+}
+
+// The masks in tcacheMalloc, tcacheRefill and tcacheFree are no-ops on valid
+// indexes and spare the bounds checks.
+const (
+	tcacheBinMask   = tcacheBins - 1
+	tcacheQuantMask = uintptr(len(tcacheClassTable{}.bin) - 1)
+)
 
 // tcacheMalloc returns a slot for 0 < n <= tcacheMaxSize bytes, or zero with
 // errno set to ENOMEM.
 func (tls *TLS) tcacheMalloc(n Tsize_t) (r uintptr) {
-	log := tcacheLog(n)
-	b := &tls.tcache[log&tcacheMask]
+	i := int(tcacheClasses.bin[(uintptr(n)-1)/mallocAlign&tcacheQuantMask]) & tcacheBinMask
+	b := &tls.tcache[i]
 	if r = b.head; r != 0 {
 		b.head = *(*uintptr)(unsafe.Pointer(r))
 		b.n--
 		return r
 	}
 
-	if r = tls.tcacheRefill(b, log); r == 0 {
+	if r = tls.tcacheRefill(b, i); r == 0 {
 		tls.setErrno(ENOMEM)
 	}
 	return r
 }
 
-// tcacheRefill returns a new slot of 1<<log bytes and puts up to half the
-// capacity of b more into b, which is empty. It returns zero if the allocator
-// is out of memory.
-func (tls *TLS) tcacheRefill(b *tcacheBin, log uint) (r uintptr) {
+// tcacheRefill returns a new slot for bin i and puts up to half the capacity
+// of b, which is bin i and empty, more into b. It returns zero if the
+// allocator is out of memory.
+func (tls *TLS) tcacheRefill(b *tcacheBin, i int) (r uintptr) {
 	allocatorMu.Lock()
 
 	defer allocatorMu.Unlock()
 
-	r, err := allocator.UintptrMalloc(1 << log)
+	size := int(tcacheClasses.size[i&tcacheBinMask])
+	r, err := allocator.UintptrMalloc(size)
 	if err != nil {
 		return 0
 	}
@@ -76,8 +119,8 @@ func (tls *TLS) tcacheRefill(b *tcacheBin, log uint) (r uintptr) {
 	// Link the slots in the order the allocator hands them out, which is
 	// the order they then come out of b.
 	var tail uintptr
-	for n := tcacheBinBytes >> (log & 63) / 2; b.n < n; b.n++ {
-		p, err := allocator.UintptrMalloc(1 << log)
+	for n := int(tcacheClasses.max[i&tcacheBinMask]) / 2; b.n < n; b.n++ {
+		p, err := allocator.UintptrMalloc(size)
 		if err != nil {
 			break
 		}
@@ -95,16 +138,22 @@ func (tls *TLS) tcacheRefill(b *tcacheBin, log uint) (r uintptr) {
 	return r
 }
 
-// tcacheFree puts p, a slot of us bytes, into the cache of tls if us is a power
-// of two not above tcacheMaxSize and reports whether it did.
+// tcacheFree puts p, a slot of us bytes, into the cache of tls if us is the
+// slot size of a bin and reports whether it did. Every usable size up to
+// tcacheMaxSize is one, the check guards the cache against a
+// modernc.org/memory for which that does not hold.
 func (tls *TLS) tcacheFree(p uintptr, us int) bool {
-	if us > tcacheMaxSize || us&(us-1) != 0 {
+	if us > tcacheMaxSize {
 		return false
 	}
 
-	log := uint(mbits.TrailingZeros(uint(us)))
-	b := &tls.tcache[log&tcacheMask]
-	if b.n == tcacheBinBytes>>(log&63) {
+	i := int(tcacheClasses.bin[uintptr(us-1)/mallocAlign&tcacheQuantMask]) & tcacheBinMask
+	if int(tcacheClasses.size[i]) != us {
+		return false
+	}
+
+	b := &tls.tcache[i]
+	if b.n == int(tcacheClasses.max[i]) {
 		tls.tcacheFlush(b, b.n/2)
 	}
 	*(*uintptr)(unsafe.Pointer(p)) = b.head
