@@ -57,4 +57,13 @@ func TestABI0Generated(t *testing.T) {
 	if !slices.Equal(b, a) {
 		t.Errorf("qsort: %v, expected %v", b, a)
 	}
+
+	// div and ldiv return a struct, which the wrapper copies from the result
+	// slots of the X function to its own.
+	if g, e := Ydiv(tls, -7, 2), (Tdiv_t{Fquot: -3, Frem: -1}); g != e {
+		t.Errorf("div: %+v, expected %+v", g, e)
+	}
+	if g, e := Yldiv(tls, -(1<<40+4), 3), (Tldiv_t{Fquot: -366503875926, Frem: -2}); g != e {
+		t.Errorf("ldiv: %+v, expected %+v", g, e)
+	}
 }

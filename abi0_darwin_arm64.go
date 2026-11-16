@@ -1228,6 +1228,9 @@ func Yctime_r(t *TLS, timep, buf uintptr) (_2 uintptr)
 func Ydigittoint(tls *TLS, _c int32) (_2 int32)
 
 //go:noescape
+func Ydiv(tls *TLS, num, den int32) (r Tdiv_t)
+
+//go:noescape
 func Ydlclose(t *TLS, handle uintptr) (_2 int32)
 
 //go:noescape
@@ -1734,6 +1737,9 @@ func Ylchmod(t *TLS, path uintptr, mode types.Mode_t) (_3 int32)
 
 //go:noescape
 func Yldexp(t *TLS, x float64, exp int32) (_3 float64)
+
+//go:noescape
+func Yldiv(tls *TLS, num, den long) (r Tldiv_t)
 
 //go:noescape
 func Ylgamma(t *TLS, x float64) (_2 float64)

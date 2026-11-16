@@ -6053,6 +6053,23 @@ TEXT ·Ydigittoint(SB),$24-20
 	MOVW R0, _2+16(FP)
 	RET
 
+// func Ydiv(tls *TLS, num, den int32) (r Tdiv_t)
+TEXT ·Ydiv(SB),$24-24
+	GO_ARGS
+	NO_LOCAL_POINTERS
+	MOVD tls+0(FP), R0
+	MOVD R0, 8(RSP)
+	MOVW num+8(FP), R0
+	MOVW R0, 16(RSP)
+	MOVW den+12(FP), R0
+	MOVW R0, 20(RSP)
+	CALL ·Xdiv(SB)
+	MOVW 24(RSP), R0
+	MOVW R0, r_Fquot+16(FP)
+	MOVW 28(RSP), R0
+	MOVW R0, r_Frem+20(FP)
+	RET
+
 // func Ydlclose(t *TLS, handle uintptr) (_2 int32)
 TEXT ·Ydlclose(SB),$24-20
 	GO_ARGS
@@ -8543,6 +8560,23 @@ TEXT ·Yldexp(SB),$32-32
 	CALL ·Xldexp(SB)
 	MOVD 32(RSP), R0
 	MOVD R0, _3+24(FP)
+	RET
+
+// func Yldiv(tls *TLS, num, den long) (r Tldiv_t)
+TEXT ·Yldiv(SB),$40-40
+	GO_ARGS
+	NO_LOCAL_POINTERS
+	MOVD tls+0(FP), R0
+	MOVD R0, 8(RSP)
+	MOVD num+8(FP), R0
+	MOVD R0, 16(RSP)
+	MOVD den+16(FP), R0
+	MOVD R0, 24(RSP)
+	CALL ·Xldiv(SB)
+	MOVD 32(RSP), R0
+	MOVD R0, r_Fquot+24(FP)
+	MOVD 40(RSP), R0
+	MOVD R0, r_Frem+32(FP)
 	RET
 
 // func Ylgamma(t *TLS, x float64) (_2 float64)
