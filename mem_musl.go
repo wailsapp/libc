@@ -254,15 +254,30 @@ func Xrealloc(tls *TLS, p uintptr, n Tsize_t) (r uintptr) {
 		trc("tls=%v p=%v n=%v, (%v:)", tls, p, n, origin(2))
 		defer func() { trc("-> %v", r) }()
 	}
-	allocatorMu.Lock()
-
-	defer allocatorMu.Unlock()
-
-	var err error
-	if r, err = allocator.UintptrRealloc(p, int(n)); err != nil {
-		r = 0
-		tls.setErrno(ENOMEM)
+	// This is what memory.UintptrRealloc does, but through Xmalloc and
+	// Xfree, so that it takes no lock when the block already fits and uses
+	// the cache of tls when it does not.
+	switch {
+	case p == 0:
+		return Xmalloc(tls, n)
+	case n == 0:
+		Xfree(tls, p)
+		return 0
 	}
+
+	// The slot of a live block does not change size, so its usable size
+	// can be read without the lock, as Xfree does.
+	us := memory.UintptrUsableSize(p)
+	if uint64(us) >= uint64(n) {
+		return p
+	}
+
+	if r = Xmalloc(tls, n); r == 0 {
+		return 0
+	}
+
+	copy((*RawMem)(unsafe.Pointer(r))[:us:us], (*RawMem)(unsafe.Pointer(p))[:us:us])
+	Xfree(tls, p)
 	return r
 }
 
@@ -286,14 +301,8 @@ func Xmalloc_usable_size(tls *TLS, p uintptr) (r Tsize_t) {
 		trc("tls=%v p=%v, (%v:)", tls, p, origin(2))
 		defer func() { trc("-> %v", r) }()
 	}
-	if p == 0 {
-		return 0
-	}
-
-	allocatorMu.Lock()
-
-	defer allocatorMu.Unlock()
-
+	// The slot of a live block does not change size, so this needs no
+	// lock.
 	return Tsize_t(memory.UintptrUsableSize(p))
 }
 
@@ -302,10 +311,6 @@ func MemAudit() (r []*MemAuditError) {
 }
 
 func UsableSize(p uintptr) Tsize_t {
-	allocatorMu.Lock()
-
-	defer allocatorMu.Unlock()
-
 	return Tsize_t(memory.UintptrUsableSize(p))
 }
 

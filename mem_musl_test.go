@@ -7,6 +7,7 @@
 package libc // import "modernc.org/libc"
 
 import (
+	"math"
 	"math/rand"
 	"sync"
 	"testing"
@@ -210,6 +211,52 @@ func TestTcache(t *testing.T) {
 			t.Fatalf("bin %d not empty after tcacheFlushAll: %+v", i, *b)
 		}
 	}
+}
+
+// TestReallocEdges checks that realloc returns the block itself when it fits,
+// that realloc(NULL, 0) returns a unique block as malloc(0) does, and that a
+// request too large to serve fails with ENOMEM and leaves the block alone.
+func TestReallocEdges(t *testing.T) {
+	tls := NewTLS()
+	defer tls.Close()
+
+	for _, tls := range []*TLS{tls, nil} {
+		p := Xrealloc(tls, 0, 0)
+		q := Xrealloc(tls, 0, 0)
+		if p == 0 || q == 0 || p == q {
+			t.Fatalf("tls=%v: realloc(NULL, 0) returned %#x and %#x", tls, p, q)
+		}
+
+		Xfree(tls, p)
+		Xfree(tls, q)
+	}
+
+	const n = 100
+	p := Xmalloc(tls, n)
+	for i := uintptr(0); i < n; i++ {
+		*(*byte)(unsafe.Pointer(p + i)) = byte(i)
+	}
+	if q := Xrealloc(tls, p, Tsize_t(UsableSize(p))); q != p {
+		t.Fatalf("realloc to the usable size moved %#x to %#x", p, q)
+	}
+
+	errno := (*int32)(unsafe.Pointer(X__errno_location(tls)))
+	for _, size := range []Tsize_t{math.MaxInt + 1, math.MaxUint} {
+		*errno = 0
+		if q := Xrealloc(tls, p, size); q != 0 {
+			t.Fatalf("realloc(%#x, %#x) returned %#x", p, size, q)
+		}
+
+		if *errno != ENOMEM {
+			t.Fatalf("realloc(%#x, %#x): errno %d, want ENOMEM", p, size, *errno)
+		}
+	}
+	for i := uintptr(0); i < n; i++ {
+		if g := *(*byte)(unsafe.Pointer(p + i)); g != byte(i) {
+			t.Fatalf("after failed reallocs: byte %d is %#x, want %#x", i, g, byte(i))
+		}
+	}
+	Xfree(tls, p)
 }
 
 // TestTcacheCalloc checks that calloc zeroes a slot that comes from the cache.
