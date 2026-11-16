@@ -279,6 +279,10 @@ type tlsStackSlot struct {
 	sz Tsize_t
 }
 
+// The TLSAlloc fast paths in tls_linux_amd64.s and tls_linux_arm64.s index
+// tls.stack by shifting sp left by 4, the size of a slot on 64-bit targets.
+var _ = [1]struct{}{}[unsafe.Sizeof(tlsStackSlot{})-2*unsafe.Sizeof(uintptr(0))]
+
 // TLS emulates thread local storage. TLS is not safe for concurrent use by
 // multiple goroutines.
 type TLS struct {

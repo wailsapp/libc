@@ -66,7 +66,7 @@ Functional tags (passed via `-tags=`):
 
 ccgo encodes C identifiers with prefixes; the same scheme is used in hand-written files for consistency:
 - `Xfoo` — externally visible C function `foo` (e.g. `Xmalloc`, `Xputchar`)
-- `Yfoo` — abi0-wrapped entry to `Xfoo` (linux/amd64 only, in `abi0_linux_amd64.go`)
+- `Yfoo` — abi0-wrapped entry to `Xfoo` (generated in `abi0_linux_amd64.go`; the hand-written ones, for functions that keep C function pointers, in `abi0_callbacks_{linux,darwin}.go` on linux/amd64, linux/arm64 and darwin/arm64)
 - `Tfoo_t` — typedef'd C type `foo_t` (e.g. `Tsize_t`, `Tssize_t`)
 - `Sfoo` — struct tag `foo`, `Ufoo` — union tag, `Ffield` — struct field
 - `X__foo` / `X___foo` — C identifiers starting with `_` get folded; both `__errno_location` and `___errno_location` exist
@@ -87,7 +87,7 @@ A `*TLS` represents a C "thread". Every `Xfoo` takes one as the first argument. 
 - Inside an `Xmain`-style entry point: `Start(main)` creates the main TLS, locks the goroutine to the OS thread, and runs `main`.
 - Library callers (e.g. sqlite): call `NewTLS()` per goroutine, `defer tls.Close()`. The first `NewTLS()` is the "main" thread and is *not* OS-thread-locked.
 - Pthread support: `Xpthread_create` spawns a goroutine with its own TLS. The musl pthread path (`pthread_musl.go`) and the hand-written path (`pthread.go`) implement this separately.
-- `tls_linux_amd64.{go,s}` — assembly stubs that let abi0-translated code reach `tls.Alloc` / `tls.Free` without going through Go calling conventions.
+- `tls_abi0.go` with `tls_linux_{amd64,arm64}.s` and `tls_darwin_arm64.s` — the ABI0 entry points `TLSAlloc`, `TLSFree`, `TLSAllocaEntry` and `TLSAllocaExit`, which let ABI0 code (qbe's goabi0 output, the `Y` wrappers) reach the TLS without going through Go calling conventions. The linux ones inline the fast paths. The arm64 files also refer to `Xalloca`, so that Go gives it an ABI0 wrapper there.
 
 ## Subpackages
 

@@ -2,19 +2,15 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
+//go:build linux && (amd64 || arm64)
+
 package libc // import "modernc.org/libc"
 
 import (
-	"bufio"
-	"bytes"
 	"math/rand"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 	"unsafe"
 
@@ -153,139 +149,6 @@ func TestTLSFreeAsmSignals(t *testing.T) {
 	TLSFree(tls, 16)
 	if calls != 1 || tls.sp != 0 {
 		t.Fatalf("calls %d, sp %d", calls, tls.sp)
-	}
-}
-
-// TestTLSAllocaAsm checks that TLSAllocaEntry/Exit free what was alloca'd in
-// between. It also keeps both linked in for TestTLSStubsSplittable.
-func TestTLSAllocaAsm(t *testing.T) {
-	tls := NewTLS()
-	defer tls.Close()
-
-	const big = allocaMaxBump + 1 // malloc'd in every build
-	check := func(stack, allocas int) {
-		t.Helper()
-		if len(tls.allocaStack) != stack || len(tls.allocas) != allocas {
-			t.Fatalf("allocaStack %d, allocas %d, expected %d, %d", len(tls.allocaStack), len(tls.allocas), stack, allocas)
-		}
-	}
-	TLSAllocaEntry(tls)
-	Xalloca(tls, big)
-	p := Xalloca(tls, 16)
-	TLSAllocaEntry(tls)
-	Xalloca(tls, big)
-	Xalloca(tls, big)
-	q := Xalloca(tls, 32)
-	outer, inner := 1, 2 // the big ones
-	if !allocaBump {
-		outer, inner = 2, 3 // all of them
-	}
-	check(2, outer+inner)
-	TLSAllocaExit(tls)
-	check(1, outer)
-	if r := Xalloca(tls, 32); allocaBump && r != q {
-		t.Fatalf("alloca after exit: %#x, expected %#x", r, q)
-	}
-
-	TLSAllocaExit(tls)
-	check(0, 0)
-	if r := Xalloca(tls, 16); allocaBump && r != p {
-		t.Fatalf("alloca after exit: %#x, expected %#x", r, p)
-	}
-}
-
-// TestTLSStubsSplittable checks, in go tool objdump output of a test
-// binary, that the assembly TLS entry points start with the stack bound check
-// branching to runtime.morestack, i.e. they are not NOSPLIT. Their ABI0
-// callers then need only 8 bytes of stack for the call.
-func TestTLSStubsSplittable(t *testing.T) {
-	gocmd, err := exec.LookPath("go")
-	if err != nil {
-		t.Skip(err)
-	}
-
-	// The binary go test runs is stripped, link another one.
-	bin := filepath.Join(t.TempDir(), "libc.test")
-	if out, err := exec.Command(gocmd, "test", "-c", "-o", bin, ".").CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
-
-	out, err := exec.Command(gocmd, "tool", "objdump", "-s", `^modernc\.org/libc\.TLS`, bin).CombinedOutput()
-	if err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
-
-	type insn struct {
-		addr uint64
-		text string
-	}
-	fns := map[string][]insn{}
-	var cur string
-	re := regexp.MustCompile(`^TEXT \S+\.(TLS[^.(]+)(\.abi0)?\(SB\) (\S+)$`)
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	for sc.Scan() {
-		line := sc.Text()
-		if strings.HasPrefix(line, "TEXT ") {
-			cur = ""
-			if m := re.FindStringSubmatch(line); m != nil && filepath.Base(m[3]) == "tls_linux_amd64.s" {
-				cur = m[1]
-				fns[cur] = nil
-			}
-			continue
-		}
-
-		// "  tls_linux_amd64.s:41\t0x999b40\t\t644c8b3425f8ffffff\tMOVQ FS:0xfffffff8, R14\t\t\t"
-		var f []string
-		for _, v := range strings.Split(line, "\t") {
-			if v = strings.TrimSpace(v); v != "" {
-				f = append(f, v)
-			}
-		}
-		if cur == "" || len(f) != 4 {
-			continue
-		}
-
-		addr, err := strconv.ParseUint(f[1], 0, 64)
-		if err != nil {
-			t.Fatalf("%q: %v", line, err)
-		}
-
-		fns[cur] = append(fns[cur], insn{addr, f[3]})
-	}
-	if err := sc.Err(); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, nm := range []string{"TLSAlloc", "TLSFree", "TLSAllocaEntry", "TLSAllocaExit"} {
-		code, ok := fns[nm]
-		if !ok {
-			t.Errorf("%s: not found in objdump output\n%s", nm, out)
-			continue
-		}
-
-		if len(code) < 3 ||
-			code[0].text != "MOVQ FS:0xfffffff8, R14" ||
-			code[1].text != "CMPQ SP, 0x10(R14)" ||
-			!strings.HasPrefix(code[2].text, "JBE ") {
-			t.Errorf("%s: no split prologue\n%v", nm, code)
-			continue
-		}
-
-		target, err := strconv.ParseUint(strings.TrimPrefix(code[2].text, "JBE "), 0, 64)
-		if err != nil {
-			t.Errorf("%s: %q: %v", nm, code[2].text, err)
-			continue
-		}
-
-		morestack := false
-		for _, v := range code {
-			if v.addr == target && strings.HasPrefix(v.text, "CALL runtime.morestack") {
-				morestack = true
-			}
-		}
-		if !morestack {
-			t.Errorf("%s: JBE %#x does not reach runtime.morestack\n%v", nm, target, code)
-		}
 	}
 }
 

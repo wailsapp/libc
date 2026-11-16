@@ -1,0 +1,117 @@
+// Copyright 2026 The Libc Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+//go:build linux || darwin
+
+#include "funcdata.h"
+#include "textflag.h"
+
+// Each function takes the *TLS at 0(FP), as the Y functions pass it. See
+// abi0test_linux_amd64.s.
+
+TEXT exit42<>(SB),NOSPLIT,$0-8
+	MOVD $42, R0
+#ifdef GOOS_darwin
+	MOVD $1, R16 // SYS_exit
+	SVC $0x80
+#else
+	MOVD $94, R8 // SYS_exit_group
+	SVC
+#endif
+	RET
+
+TEXT storeI<>(SB),NOSPLIT,$0-12
+	MOVW sig+8(FP), R0
+	MOVD R0, ·Got(SB)
+	RET
+
+TEXT storeIPP<>(SB),NOSPLIT,$0-32
+	MOVW sig+8(FP), R0
+	MOVD R0, ·Got(SB)
+	MOVD info+16(FP), R0
+	MOVD R0, ·N(SB)
+	RET
+
+TEXT storeP<>(SB),NOSPLIT,$0-16
+	MOVD arg+8(FP), R0
+	MOVD R0, ·Got(SB)
+	RET
+
+TEXT entry<>(SB),NOSPLIT,$0-24
+	MOVD arg+8(FP), R0
+	ADD $1, R0
+	MOVD R0, ret+16(FP)
+	RET
+
+TEXT write<>(SB),NOSPLIT,$0-40
+	MOVD n+24(FP), R0
+	MOVD ·N(SB), R1
+	ADD R0, R1
+	MOVD R1, ·N(SB)
+	MOVD R0, ret+32(FP)
+	RET
+
+TEXT seek<>(SB),NOSPLIT,$0-36
+	MOVW $-1, R0
+	MOVW R0, ret+32(FP)
+	RET
+
+TEXT close<>(SB),NOSPLIT,$0-20
+	MOVD cookie+8(FP), R0
+	MOVD R0, ·Got(SB)
+	MOVW ZR, ret+16(FP)
+	RET
+
+TEXT ·exit42Addr(SB),NOSPLIT,$0-8
+	MOVD $exit42<>(SB), R0
+	MOVD R0, ret+0(FP)
+	RET
+
+TEXT ·storeIAddr(SB),NOSPLIT,$0-8
+	MOVD $storeI<>(SB), R0
+	MOVD R0, ret+0(FP)
+	RET
+
+TEXT ·storeIPPAddr(SB),NOSPLIT,$0-8
+	MOVD $storeIPP<>(SB), R0
+	MOVD R0, ret+0(FP)
+	RET
+
+TEXT ·storePAddr(SB),NOSPLIT,$0-8
+	MOVD $storeP<>(SB), R0
+	MOVD R0, ret+0(FP)
+	RET
+
+TEXT ·entryAddr(SB),NOSPLIT,$0-8
+	MOVD $entry<>(SB), R0
+	MOVD R0, ret+0(FP)
+	RET
+
+TEXT ·writeAddr(SB),NOSPLIT,$0-8
+	MOVD $write<>(SB), R0
+	MOVD R0, ret+0(FP)
+	RET
+
+TEXT ·seekAddr(SB),NOSPLIT,$0-8
+	MOVD $seek<>(SB), R0
+	MOVD R0, ret+0(FP)
+	RET
+
+TEXT ·closeAddr(SB),NOSPLIT,$0-8
+	MOVD $close<>(SB), R0
+	MOVD R0, ret+0(FP)
+	RET
+
+// func CallXalloca(tls, n uintptr) uintptr
+TEXT ·CallXalloca(SB),$24-24
+	GO_ARGS
+	NO_LOCAL_POINTERS
+	MOVD tls+0(FP), R0
+	MOVD R0, 8(RSP)
+	MOVD n+8(FP), R0
+	MOVD R0, 16(RSP)
+	CALL modernc·org∕libc·Xalloca(SB)
+	MOVD 24(RSP), R0
+	MOVD R0, ret+16(FP)
+	RET

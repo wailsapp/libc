@@ -2,10 +2,12 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
+//go:build (linux && (amd64 || arm64)) || (darwin && arm64)
+
 package abi0test // import "modernc.org/libc/internal/abi0test"
 
 var (
-	Exit42   = exit42Addr()   // void f(void): exit_group(42).
+	Exit42   = exit42Addr()   // void f(void): exits the process with status 42.
 	StoreI   = storeIAddr()   // void f(int sig): Got = sig.
 	StoreIPP = storeIPPAddr() // void f(int sig, void *info, void *ctx): Got = sig, N = info.
 	StoreP   = storePAddr()   // void f(void *arg): Got = arg.
@@ -18,7 +20,11 @@ var (
 	N   int64
 )
 
-// The ABI0 entry addresses, see abi0test_linux_amd64.s.
+// CallXalloca calls libc's Xalloca(tls, n) the way ABI0 code does, through its
+// ABI0 entry. It fails to link if libc gives Xalloca no ABI0 wrapper.
+func CallXalloca(tls, n uintptr) uintptr
+
+// The ABI0 entry addresses, see abi0test_linux_amd64.s and abi0test_arm64.s.
 
 func exit42Addr() uintptr
 
