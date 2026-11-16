@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build linux && (amd64 || arm64)
+//go:build (linux && (amd64 || arm64)) || (darwin && arm64)
 
 package libc // import "modernc.org/libc"
 
@@ -40,7 +40,19 @@ func TestABI0Generated(t *testing.T) {
 
 	b := unsafe.Slice((*int64)(unsafe.Pointer(p)), len(a))
 	copy(b, a)
+	// The wrapper allocates its closures with TLSAlloc and must free all of
+	// it, so the TLS hands out the same memory before and after.
+	next := func() uintptr {
+		r := tls.Alloc(16)
+		tls.Free(16)
+		return r
+	}
+	before := next()
 	abi0test.CallYqsort(tp, p, uintptr(len(a)), 8, abi0test.Cmp)
+	if g := next(); g != before {
+		t.Errorf("TLS memory after qsort starts at %#x, expected %#x", g, before)
+	}
+
 	slices.Sort(a)
 	if !slices.Equal(b, a) {
 		t.Errorf("qsort: %v, expected %v", b, a)

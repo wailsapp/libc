@@ -12,6 +12,21 @@ import (
 	"modernc.org/libc/signal"
 )
 
+// The types of the C function pointer parameters of qsort, bsearch and ftw, in
+// the form ccgo gives them in generated code. qbecc --abi0wrap recognizes a C
+// function pointer parameter only by such an alias, named after the function
+// and the index of the parameter after the TLS. With it, the generated Y
+// wrapper converts the ABI0 code address its caller passes to a func value for
+// the duration of the call. Without it, libc would call the code address as a
+// func value and crash. The X functions written by hand on darwin have no
+// aliases of their own. fts_open ignores its compar, and the functions that
+// keep a C function pointer have hand-written Y functions below.
+type (
+	t__ccgo_fp__Xbsearch_4 = func(*TLS, uintptr, uintptr) int32        // int (*compar)(const void *, const void *)
+	t__ccgo_fp__Xftw_1     = func(*TLS, uintptr, uintptr, int32) int32 // int (*fn)(const char *, const struct stat *, int)
+	t__ccgo_fp__Xqsort_3   = func(*TLS, uintptr, uintptr) int32        // int (*compar)(const void *, const void *)
+)
+
 // abi0Handler is abi0Callback for a signal handler, which may be one of the
 // sentinels SIG_DFL, SIG_IGN or SIG_ERR, ((void (*)(int))-1).
 func abi0Handler(h uintptr, sig abi0Sig) uintptr {

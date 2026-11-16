@@ -26,9 +26,7 @@ var (
 func CallXalloca(tls, n uintptr) uintptr
 
 // CallYstrlen and CallYqsort call the Y wrappers of strlen and qsort, which
-// qbecc --abi0wrap generates, the way ABI0 code does. libc has generated Y
-// wrappers only on linux so far. On darwin nothing may call these two, or the
-// program fails to link.
+// qbecc --abi0wrap generates, the way ABI0 code does.
 func CallYstrlen(tls, s uintptr) uint64
 
 func CallYqsort(tls, base, nel, width, cmp uintptr)
