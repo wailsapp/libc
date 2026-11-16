@@ -15,6 +15,7 @@ var (
 	Write    = writeAddr()    // ssize_t f(void *cookie, char *buf, size_t n): N += n, return n.
 	Seek     = seekAddr()     // int f(void *cookie, off_t *off, int whence): return -1.
 	Close    = closeAddr()    // int f(void *cookie): Got = cookie, return 0.
+	Cmp      = cmpAddr()      // int f(const void *a, const void *b): compares the int64s *a and *b.
 
 	Got int64
 	N   int64
@@ -23,6 +24,14 @@ var (
 // CallXalloca calls libc's Xalloca(tls, n) the way ABI0 code does, through its
 // ABI0 entry. It fails to link if libc gives Xalloca no ABI0 wrapper.
 func CallXalloca(tls, n uintptr) uintptr
+
+// CallYstrlen and CallYqsort call the Y wrappers of strlen and qsort, which
+// qbecc --abi0wrap generates, the way ABI0 code does. libc has generated Y
+// wrappers only on linux so far. On darwin nothing may call these two, or the
+// program fails to link.
+func CallYstrlen(tls, s uintptr) uint64
+
+func CallYqsort(tls, base, nel, width, cmp uintptr)
 
 // The ABI0 entry addresses, see abi0test_linux_amd64.s and abi0test_arm64.s.
 
@@ -41,3 +50,5 @@ func writeAddr() uintptr
 func seekAddr() uintptr
 
 func closeAddr() uintptr
+
+func cmpAddr() uintptr

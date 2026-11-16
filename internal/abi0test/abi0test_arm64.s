@@ -115,3 +115,53 @@ TEXT ·CallXalloca(SB),$24-24
 	MOVD 24(RSP), R0
 	MOVD R0, ret+16(FP)
 	RET
+
+TEXT cmp<>(SB),NOSPLIT,$0-28
+	MOVD a+8(FP), R0
+	MOVD (R0), R0
+	MOVD b+16(FP), R1
+	MOVD (R1), R1
+	MOVW $0, R2
+	CMP R1, R0
+	BEQ done
+	MOVW $1, R2
+	BGT done
+	MOVW $-1, R2
+done:
+	MOVW R2, ret+24(FP)
+	RET
+
+TEXT ·cmpAddr(SB),NOSPLIT,$0-8
+	MOVD $cmp<>(SB), R0
+	MOVD R0, ret+0(FP)
+	RET
+
+// func CallYstrlen(tls, s uintptr) uint64
+TEXT ·CallYstrlen(SB),$24-24
+	GO_ARGS
+	NO_LOCAL_POINTERS
+	MOVD tls+0(FP), R0
+	MOVD R0, 8(RSP)
+	MOVD s+8(FP), R0
+	MOVD R0, 16(RSP)
+	CALL modernc·org∕libc·Ystrlen(SB)
+	MOVD 24(RSP), R0
+	MOVD R0, ret+16(FP)
+	RET
+
+// func CallYqsort(tls, base, nel, width, cmp uintptr)
+TEXT ·CallYqsort(SB),$40-40
+	GO_ARGS
+	NO_LOCAL_POINTERS
+	MOVD tls+0(FP), R0
+	MOVD R0, 8(RSP)
+	MOVD base+8(FP), R0
+	MOVD R0, 16(RSP)
+	MOVD nel+16(FP), R0
+	MOVD R0, 24(RSP)
+	MOVD width+24(FP), R0
+	MOVD R0, 32(RSP)
+	MOVD cmp+32(FP), R0
+	MOVD R0, 40(RSP)
+	CALL modernc·org∕libc·Yqsort(SB)
+	RET
