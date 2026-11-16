@@ -47,6 +47,14 @@ func TestPthreadFreesPthread(t *testing.T) {
 
 	MemAuditStart() // a leak audit under libc.memgrind, a no-op otherwise
 
+	// pthread_join and pthread_detach free the t__pthread into the cache of
+	// their caller, where a slot still counts as allocated, so the counts
+	// are taken with the caches empty.
+	flush := func() {
+		aux.tcacheFlushAll()
+		other.tcacheFlushAll()
+	}
+	flush()
 	live := liveAllocs()
 	create := func(detached bool, gate chan struct{}) Tpthread_t {
 		start := func(tls *TLS, arg uintptr) uintptr {
@@ -133,6 +141,7 @@ func TestPthreadFreesPthread(t *testing.T) {
 	expect("pthread_detach of another TLS", Xpthread_detach(aux, other.pthread), ESRCH)
 	expect("pthread_detach of the caller's TLS", Xpthread_detach(other, other.pthread), 0)
 
+	flush()
 	if g, e := liveAllocs(), live; g != e {
 		t.Errorf("%d blocks live, expected %d", g, e)
 	}
