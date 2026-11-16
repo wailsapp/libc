@@ -4757,8 +4757,8 @@ TEXT ·Y__dns_parse(SB),$56-44
 	MOVW R0, r1+40(FP)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -7204,8 +7204,8 @@ TEXT ·Y__qsort_r(SB),$56-48
 	CALL ·X__qsort_r(SB)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -7485,8 +7485,8 @@ TEXT ·Y__rtnetlink_enumerate(SB),$48-36
 	MOVW R0, r1+32(FP)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -9797,8 +9797,8 @@ TEXT ·Ybsearch(SB),$64-56
 	MOVD R0, r+48(FP)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -14829,8 +14829,8 @@ TEXT ·Yftw(SB),$48-36
 	MOVW R0, r+32(FP)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -16517,8 +16517,8 @@ TEXT ·Yglob(SB),$56-44
 	MOVW R0, r+40(FP)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -18305,8 +18305,8 @@ TEXT ·Ylfind(SB),$64-56
 	MOVD R0, r+48(FP)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -19039,8 +19039,8 @@ TEXT ·Ylsearch(SB),$64-56
 	MOVD R0, r+48(FP)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -20347,8 +20347,8 @@ TEXT ·Ynftw(SB),$48-36
 	MOVW R0, r1+32(FP)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -22652,8 +22652,8 @@ TEXT ·Yqsort(SB),$48-40
 	CALL ·Xqsort(SB)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -22707,8 +22707,8 @@ TEXT ·Yqsort_r(SB),$56-48
 	CALL ·Xqsort_r(SB)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -23735,8 +23735,8 @@ TEXT ·Yscandir(SB),$56-44
 	MOVW R0, r+40(FP)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $32, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -27038,8 +27038,8 @@ TEXT ·Ytdelete(SB),$48-40
 	MOVD R0, r+32(FP)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -27087,8 +27087,8 @@ TEXT ·Ytdestroy(SB),$32-24
 	CALL ·Xtdestroy(SB)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -27196,8 +27196,8 @@ TEXT ·Ytfind(SB),$48-40
 	MOVD R0, r+32(FP)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -27686,8 +27686,8 @@ TEXT ·Ytsearch(SB),$48-40
 	MOVD R0, r1+32(FP)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
@@ -27765,8 +27765,8 @@ TEXT ·Ytwalk(SB),$32-24
 	CALL ·Xtwalk(SB)
 	MOVD tls+0(FP), R0
 	MOVD R0, 8(RSP)
-	MOVD $0, R0
-	MOVD R0, 16(RSP)
+	MOVD $16, R0
+	MOVD R0, 16(RSP)	// 16*(number of func ptrs in signature)
 	CALL modernc·org∕libc·TLSFree(SB)
 	RET
 
