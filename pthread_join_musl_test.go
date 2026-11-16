@@ -49,10 +49,14 @@ func TestPthreadFreesPthread(t *testing.T) {
 
 	// pthread_join and pthread_detach free the t__pthread into the cache of
 	// their caller, where a slot still counts as allocated, so the counts
-	// are taken with the caches empty.
+	// are taken with the caches empty. Emptying them puts the slots into
+	// the depot, which MemTrim empties in turn.
 	flush := func() {
 		aux.tcacheFlushAll()
 		other.tcacheFlushAll()
+		if err := MemTrim(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	flush()
 	live := liveAllocs()
