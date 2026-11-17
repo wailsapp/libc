@@ -82,8 +82,14 @@
 //
 // # Signals
 //
-// Signal handling in translated C code is not coordinated with the Go runtime.
-// This is probably the same as when running C code via CGo.
+// A handler that C code installs with signal or sigaction gets the signal
+// through os/signal. It runs on the C thread that installed it, at that
+// thread's next check point: when a function that took stack memory from its
+// TLS returns, and in some native routines such as fabs. Unlike in C, a handler
+// does not interrupt the code running at the time, so a loop that reaches no
+// check point, an interpreter running an empty endless loop for example, never
+// runs it. A Go program that must handle such a signal promptly can catch it
+// with os/signal itself.
 //
 // # Environmental variables
 //
