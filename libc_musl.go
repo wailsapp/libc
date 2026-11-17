@@ -123,7 +123,6 @@ import (
 	"math"
 	"math/rand"
 	"os"
-	"os/exec"
 	gosignal "os/signal"
 	"path/filepath"
 	"runtime"
@@ -1268,27 +1267,6 @@ func Xdlclose(t *TLS, handle uintptr) int32 {
 	panic(todo(""))
 }
 
-func Xsystem(t *TLS, command uintptr) int32 {
-	if __ccgo_strace {
-		trc("t=%v command=%v, (%v:)", t, command, origin(2))
-	}
-	s := GoString(command)
-	if command == 0 {
-		panic(todo(""))
-	}
-
-	cmd := exec.Command("sh", "-c", s)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	err := cmd.Run()
-	if err != nil {
-		ps := err.(*exec.ExitError)
-		return int32(ps.ExitCode())
-	}
-
-	return 0
-}
-
 func Xsched_yield(tls *TLS) int32 {
 	runtime.Gosched()
 	return 0
@@ -1549,9 +1527,25 @@ func Xfts_read(t *TLS, ftsp uintptr) uintptr {
 	panic(todo(""))
 }
 
-// FILE *popen(const char *command, const char *type);
-func Xpopen(t *TLS, command, type1 uintptr) uintptr {
-	panic(todo(""))
+// FILE *popen(const char *command, const char *mode);
+//
+// musl's pclose, which waits for f->pipe_pid, works with it unchanged. See
+// popen for how it differs from musl's.
+func Xpopen(t *TLS, command, mode uintptr) (r uintptr) {
+	if __ccgo_strace {
+		trc("t=%v command=%v mode=%v, (%v:)", t, command, mode, origin(2))
+		defer func() { trc("-> %v", r) }()
+	}
+	op, ok := popenMode(t, mode)
+	if !ok {
+		return 0
+	}
+
+	f, pid := popen(t, command, op, func(fd int32) uintptr { return Xfdopen(t, fd, mode) })
+	if f != 0 {
+		(*TFILE)(unsafe.Pointer(f)).Fpipe_pid = int32(pid)
+	}
+	return f
 }
 
 // int sysctlbyname(const char *name, void *oldp, size_t *oldlenp, void *newp, size_t newlen);
