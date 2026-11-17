@@ -323,7 +323,7 @@ type TLS struct {
 	// up to tcacheMaxSize, see mem_musl.go. Unused by the libc.membrk and
 	// libc.memgrind allocators. The length is a power of two so that
 	// masking the index makes the bounds check go away.
-	tcache [32]tcacheBin
+	tcache [64]tcacheBin
 }
 
 // tcacheBin is a stack of free malloc slots of one size, linked through their
