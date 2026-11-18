@@ -10,11 +10,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"testing"
 	gotime "time"
 	"unsafe"
 
 	"modernc.org/libc/errno"
+	"modernc.org/libc/locale"
 	"modernc.org/libc/stdio"
 	"modernc.org/libc/sys/types"
 )
@@ -572,4 +574,48 @@ func charMaxNative() byte {
 		return 0xff
 	}
 	return 0x7f
+}
+
+// TestSetlocale checks setlocale of a libc that has only the C locale.
+func TestSetlocale(t *testing.T) {
+	tls := NewTLS()
+	defer tls.Close()
+
+	str := func(p uintptr) string {
+		if p == 0 {
+			return "NULL"
+		}
+
+		return strconv.Quote(GoString(p))
+	}
+	expect := func(category int32, name string, null bool, want string) {
+		t.Helper()
+		p := uintptr(0)
+		if !null {
+			p = mustCString(name)
+		}
+		if g := str(Xsetlocale(tls, category, p)); g != want {
+			t.Errorf("setlocale(%d, %q) = %s, want %s", category, name, g, want)
+		}
+	}
+
+	expect(locale.LC_ALL, "", true, `"C"`)
+	expect(locale.LC_NUMERIC, "", true, `"C"`)
+	for _, name := range []string{"C", "POSIX", ""} {
+		expect(locale.LC_ALL, name, false, `"C"`)
+		expect(locale.LC_NUMERIC, name, false, `"C"`)
+	}
+	for _, name := range []string{"ptb", "pt_BR.iso88591", "ISO-8859-1", "en_US.UTF-8"} {
+		expect(locale.LC_ALL, name, false, "NULL")
+		expect(locale.LC_CTYPE, name, false, "NULL")
+	}
+	expect(locale.LC_ALL, "", true, `"C"`)
+
+	*(*int32)(unsafe.Pointer(tls.errnop)) = 0
+	if r := Xsetlocale(tls, 99, 0); r != 0 {
+		t.Errorf("setlocale(99, NULL) = %s, want NULL", str(r))
+	}
+	if e := *(*int32)(unsafe.Pointer(tls.errnop)); e != errno.EINVAL {
+		t.Errorf("setlocale(99, NULL): errno %d, want EINVAL", e)
+	}
 }

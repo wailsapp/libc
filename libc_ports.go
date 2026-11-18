@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/sys/unix"
 	"modernc.org/libc/errno"
+	"modernc.org/libc/locale"
 	"modernc.org/libc/sys/types"
 )
 
@@ -35,6 +36,38 @@ func Xstrcoll(t *TLS, s1, s2 uintptr) int32 {
 		trc("t=%v s1=%v s2=%v, (%v:)", t, s1, s2, origin(2))
 	}
 	return Xstrcmp(t, s1, s2)
+}
+
+// cLocaleName is the name of the C locale, the only one there is.
+var cLocaleName = [2]byte{'C', 0}
+
+// char *setlocale(int category, const char *locale);
+//
+// The C locale is the only one. setlocale accepts "C", "POSIX" and "", the
+// environment's locale, which is the C locale too. Any other name fails and
+// changes nothing. So does an invalid category, which also sets errno to EINVAL.
+// Every category is always named "C".
+func Xsetlocale(t *TLS, category int32, name uintptr) (r uintptr) {
+	if __ccgo_strace {
+		trc("t=%v category=%v name=%v, (%v:)", t, category, name, origin(2))
+		defer func() { trc("-> %v", r) }()
+	}
+	switch category {
+	case locale.LC_ALL, locale.LC_COLLATE, locale.LC_CTYPE, locale.LC_MESSAGES,
+		locale.LC_MONETARY, locale.LC_NUMERIC, locale.LC_TIME:
+	default:
+		t.setErrno(errno.EINVAL)
+		return 0
+	}
+
+	if name != 0 {
+		switch GoString(name) {
+		case "", "C", "POSIX":
+		default:
+			return 0
+		}
+	}
+	return uintptr(unsafe.Pointer(&cLocaleName[0]))
 }
 
 // sigsetLayout describes sigset_t: words 32-bit words with signal n in bit
