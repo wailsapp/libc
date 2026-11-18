@@ -1895,19 +1895,16 @@ func Xfputc(t *TLS, c int32, stream uintptr) int32 {
 	return int32(byte(c))
 }
 
-// int fseek(FILE *stream, long offset, int whence);
-func Xfseek(t *TLS, stream uintptr, offset long, whence int32) int32 {
-	if __ccgo_strace {
-		trc("t=%v stream=%v offset=%v whence=%v, (%v:)", t, stream, offset, whence, origin(2))
-	}
+// fseeko is fseek with an off_t offset.
+func fseeko(t *TLS, stream uintptr, offset types.Off_t, whence int32) int32 {
 	f := file(stream)
 	f.mu().Lock()
 	defer f.mu().Unlock()
 
 	if r := f.s().F_r; whence == stdio.SEEK_CUR && r > 0 {
-		offset -= long(r)
+		offset -= types.Off_t(r)
 	}
-	if n := Xlseek(t, int32(file(stream).fd()), types.Off_t(offset), whence); n < 0 {
+	if n := Xlseek(t, int32(file(stream).fd()), offset, whence); n < 0 {
 		if dmesgs {
 			dmesg("%v: fd %v, off %#x, whence %v: %v", origin(1), file(stream).fd(), offset, whenceStr(whence), n)
 		}
@@ -1923,11 +1920,8 @@ func Xfseek(t *TLS, stream uintptr, offset long, whence int32) int32 {
 	return 0
 }
 
-// long ftell(FILE *stream);
-func Xftell(t *TLS, stream uintptr) long {
-	if __ccgo_strace {
-		trc("t=%v stream=%v, (%v:)", t, stream, origin(2))
-	}
+// ftello is ftell returning an off_t.
+func ftello(t *TLS, stream uintptr) types.Off_t {
 	file(stream).mu().Lock()
 	defer file(stream).mu().Unlock()
 
@@ -1941,9 +1935,19 @@ func Xftell(t *TLS, stream uintptr) long {
 		n -= types.Off_t(r)
 	}
 	if dmesgs {
-		dmesg("%v: fd %v, n %#x: ok %#x", origin(1), file(stream).fd(), n, long(n))
+		dmesg("%v: fd %v, n %#x: ok %#x", origin(1), file(stream).fd(), n, n)
 	}
-	return long(n)
+	return n
+}
+
+// reopened drops the buffered input of f and clears its EOF and error
+// indicators, after freopen gave f a new file.
+func (f file) reopened() {
+	f.mu().Lock()
+	defer f.mu().Unlock()
+
+	f.s().F_r = 0
+	f.clearErr()
 }
 
 // int ferror(FILE *stream);
