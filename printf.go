@@ -459,19 +459,34 @@ more:
 		// The void * pointer argument is printed in hexadecimal (as if by %#x or
 		// %#lx).
 		format++
+		var s string
 		switch runtime.GOOS {
 		case "windows":
 			switch runtime.GOARCH {
 			case "386", "arm":
-				fmt.Fprintf(buf, "%08X", VaUintptr(args))
+				s = fmt.Sprintf("%08X", VaUintptr(args))
 			default:
-				fmt.Fprintf(buf, "%016X", VaUintptr(args))
+				s = fmt.Sprintf("%016X", VaUintptr(args))
 			}
 		case "illumos":
 			// Like the system libc: no 0x prefix, NULL is 0.
-			fmt.Fprintf(buf, "%x", VaUintptr(args))
+			s = fmt.Sprintf("%x", VaUintptr(args))
 		default:
-			fmt.Fprintf(buf, "%#0x", VaUintptr(args))
+			s = fmt.Sprintf("%#0x", VaUintptr(args))
+		}
+		// Of the flags, only '-' applies: C leaves the others undefined
+		// for %p, and the C libraries pad it with spaces. A negative
+		// width from '*' put a '-' into spec too.
+		if width < 0 {
+			width = -width
+		}
+		switch {
+		case !hasWidth:
+			str = s
+		case strings.Contains(spec, "-"):
+			str = fmt.Sprintf("%-*s", width, s)
+		default:
+			str = fmt.Sprintf("%*s", width, s)
 		}
 	case 'c':
 		// If no l modifier is present, the int argument is converted to an unsigned

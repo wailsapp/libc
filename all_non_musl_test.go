@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
@@ -84,6 +85,37 @@ func TestPrintf(t *testing.T) {
 		b := printf(uintptr(unsafe.Pointer(&formatString[0])), VaList(uintptr(unsafe.Pointer(&valist[0])), test.args...))
 		if g, e := string(b), test.result; g != e {
 			t.Errorf("%v: %q %q", itest, g, e)
+		}
+	}
+}
+
+// TestPrintfPointerWidth checks that %p honors the field width and the '-'
+// flag, as Lua's strings.lua does with "%90p" and "%-60p".
+func TestPrintfPointerWidth(t *testing.T) {
+	const ptr = uintptr(0x12345678)
+	pf := func(f string, args ...interface{}) string {
+		copy(formatString[:], f+"\x00")
+		return string(printf(uintptr(unsafe.Pointer(&formatString[0])), VaList(uintptr(unsafe.Pointer(&valist[0])), args...)))
+	}
+	s := pf("%p", ptr)
+	if s == "" || strings.Contains(s, " ") {
+		t.Fatalf("%%p: %q", s)
+	}
+
+	for _, test := range []struct {
+		fmt  string
+		args []interface{}
+		want string
+	}{
+		{"%90p", []interface{}{ptr}, strings.Repeat(" ", 90-len(s)) + s},
+		{"%-60p", []interface{}{ptr}, s + strings.Repeat(" ", 60-len(s))},
+		{"%-60p|", []interface{}{ptr}, s + strings.Repeat(" ", 60-len(s)) + "|"},
+		{"%*p", []interface{}{int32(40), ptr}, strings.Repeat(" ", 40-len(s)) + s},
+		{"%*p", []interface{}{int32(-40), ptr}, s + strings.Repeat(" ", 40-len(s))},
+		{"%1p", []interface{}{ptr}, s},
+	} {
+		if g := pf(test.fmt, test.args...); g != test.want {
+			t.Errorf("%s %v: got %q (%d bytes), want %q (%d bytes)", test.fmt, test.args, g, len(g), test.want, len(test.want))
 		}
 	}
 }
