@@ -380,7 +380,11 @@ more:
 		// zero, the exponent is 00.
 		format++
 		arg := VaFloat64(args)
-		if !hasPrecision {
+		if math.IsInf(arg, 0) || math.IsNaN(arg) {
+			str = printfNonFinite(arg, flags, width, c == 'E')
+			break
+		}
+		if !hasPrecision || prec < 0 {
 			prec = 6
 		}
 		f := fmt.Sprintf("%s.%d%c", spec, prec, c)
@@ -394,11 +398,15 @@ more:
 		// digit appears before it.
 		format++
 		arg := VaFloat64(args)
-		if !hasPrecision {
+		if math.IsInf(arg, 0) || math.IsNaN(arg) {
+			str = printfNonFinite(arg, flags, width, c == 'F')
+			break
+		}
+		if !hasPrecision || prec < 0 {
 			prec = 6
 		}
 		f := fmt.Sprintf("%s.%d%c", spec, prec, c)
-		str = fixNanInf(fmt.Sprintf(f, arg))
+		str = fmt.Sprintf(f, arg)
 	case 'G':
 		fallthrough
 	case 'g':
@@ -411,7 +419,11 @@ more:
 		// if it is followed by at least one digit.
 		format++
 		arg := VaFloat64(args)
-		if !hasPrecision {
+		if math.IsInf(arg, 0) || math.IsNaN(arg) {
+			str = printfNonFinite(arg, flags, width, c == 'G')
+			break
+		}
+		if !hasPrecision || prec < 0 {
 			prec = 6
 		}
 		if prec == 0 {
@@ -419,7 +431,7 @@ more:
 		}
 
 		f := fmt.Sprintf("%s.%d%c", spec, prec, c)
-		str = fixNanInf(fmt.Sprintf(f, arg))
+		str = fmt.Sprintf(f, arg)
 	case 'a', 'A':
 		// For a conversion, the double argument is converted to hexadecimal
 		// notation (using the letters abcdef) in the style [-]0xh.hhhhp±d; for A
@@ -714,14 +726,55 @@ func parseLengthModifier(format uintptr) (_ uintptr, n int) {
 	}
 }
 
-func fixNanInf(s string) string {
-	switch s {
-	case "NaN":
-		return "nan"
-	case "+Inf", "-Inf":
-		return "inf"
+// printfNonFinite formats an infinity or a NaN for %a, %e, %f and %g like
+// musl does: inf or nan, or INF or NAN if upper is set, with the sign of x or
+// the sign the '+' or ' ' flag asks for, and padded with spaces even with the
+// '0' flag. A negative width adjusts left, as the '-' flag does.
+func printfNonFinite(x float64, flags string, width int, upper bool) string {
+	s := "inf"
+	if math.IsNaN(x) {
+		s = "nan"
+	}
+	if upper {
+		s = strings.ToUpper(s)
+	}
+	return printfPad(printfSign(x, flags), "", s, flags, width, false)
+}
+
+// printfSign returns the sign that %a, %e, %f and %g write before x.
+func printfSign(x float64, flags string) string {
+	switch {
+	case math.Signbit(x):
+		return "-"
+	case strings.Contains(flags, "+"):
+		return "+"
+	case strings.Contains(flags, " "):
+		return " "
 	default:
-		return s
+		return ""
+	}
+}
+
+// printfPad pads sign+prefix+body to width: on the right with spaces if the
+// '-' flag is set or width is negative, otherwise on the left with zeros
+// after the prefix if zeroOK and the '0' flag are set, otherwise on the left
+// with spaces.
+func printfPad(sign, prefix, body, flags string, width int, zeroOK bool) string {
+	left := strings.Contains(flags, "-")
+	if width < 0 {
+		left = true
+		width = -width
+	}
+	n := width - len(sign) - len(prefix) - len(body)
+	switch {
+	case n <= 0:
+		return sign + prefix + body
+	case left:
+		return sign + prefix + body + strings.Repeat(" ", n)
+	case zeroOK && strings.Contains(flags, "0"):
+		return sign + prefix + strings.Repeat("0", n) + body
+	default:
+		return strings.Repeat(" ", n) + sign + prefix + body
 	}
 }
 
@@ -732,22 +785,10 @@ func fixNanInf(s string) string {
 // become 2. The exponent has only the digits it needs. A negative width
 // adjusts left, as the '-' flag does.
 func printfHexFloat(x float64, flags string, width, prec int, upper bool) string {
-	left := strings.Contains(flags, "-")
-	if width < 0 {
-		left = true
-		width = -width
+	if math.IsInf(x, 0) || math.IsNaN(x) {
+		return printfNonFinite(x, flags, width, upper)
 	}
-	zeroPad := strings.Contains(flags, "0") && !left
-	b := math.Float64bits(x)
-	var sign string
-	switch {
-	case b>>63 != 0:
-		sign = "-"
-	case strings.Contains(flags, "+"):
-		sign = "+"
-	case strings.Contains(flags, " "):
-		sign = " "
-	}
+
 	digits := "0123456789abcdef"
 	prefix := "0x"
 	expSep := "p"
@@ -756,84 +797,59 @@ func printfHexFloat(x float64, flags string, width, prec int, upper bool) string
 		prefix = "0X"
 		expSep = "P"
 	}
-	var body string
+	b := math.Float64bits(x)
 	e := int(b>>52) & 0x7ff
 	m := b & (1<<52 - 1)
 	switch {
-	case e == 0x7ff:
-		body = "inf"
-		if m != 0 {
-			body = "nan"
-		}
-		if upper {
-			body = strings.ToUpper(body)
-		}
-		// musl pads inf and nan with spaces even with the '0' flag.
-		prefix = ""
-		zeroPad = false
+	case e == 0 && m == 0:
+		// Zero has the exponent 0.
+	case e == 0:
+		n := bits.LeadingZeros64(m) - 11
+		m <<= n
+		e = -1022 - n
 	default:
-		switch {
-		case e == 0 && m == 0:
-			// Zero has the exponent 0.
-		case e == 0:
-			n := bits.LeadingZeros64(m) - 11
-			m <<= n
-			e = -1022 - n
-		default:
-			m |= 1 << 52
-			e -= 1023
-		}
-		// m is now the leading digit followed by 13 hexadecimal digits of
-		// fraction.
-		nd := 13
-		if prec >= 0 && prec < nd {
-			drop := uint(4 * (nd - prec))
-			rem := m & (1<<drop - 1)
-			m >>= drop
-			if half := uint64(1) << (drop - 1); rem > half || rem == half && m&1 != 0 {
-				m++
-			}
-			nd = prec
-		}
-		frac := make([]byte, nd, max(nd, prec))
-		for i := nd - 1; i >= 0; i-- {
-			frac[i] = digits[m&15]
-			m >>= 4
-		}
-		switch {
-		case prec < 0:
-			frac = bytes.TrimRight(frac, "0")
-		default:
-			for len(frac) < prec {
-				frac = append(frac, '0')
-			}
-		}
-		var sb strings.Builder
-		sb.WriteByte(digits[m])
-		if len(frac) != 0 || strings.Contains(flags, "#") {
-			sb.WriteByte('.')
-		}
-		sb.Write(frac)
-		sb.WriteString(expSep)
-		switch {
-		case e < 0:
-			sb.WriteByte('-')
-			e = -e
-		default:
-			sb.WriteByte('+')
-		}
-		sb.WriteString(strconv.Itoa(e))
-		body = sb.String()
+		m |= 1 << 52
+		e -= 1023
 	}
-	n := width - len(sign) - len(prefix) - len(body)
+	// m is now the leading digit followed by 13 hexadecimal digits of
+	// fraction.
+	nd := 13
+	if prec >= 0 && prec < nd {
+		drop := uint(4 * (nd - prec))
+		rem := m & (1<<drop - 1)
+		m >>= drop
+		if half := uint64(1) << (drop - 1); rem > half || rem == half && m&1 != 0 {
+			m++
+		}
+		nd = prec
+	}
+	frac := make([]byte, nd, max(nd, prec))
+	for i := nd - 1; i >= 0; i-- {
+		frac[i] = digits[m&15]
+		m >>= 4
+	}
 	switch {
-	case n <= 0:
-		return sign + prefix + body
-	case left:
-		return sign + prefix + body + strings.Repeat(" ", n)
-	case zeroPad:
-		return sign + prefix + strings.Repeat("0", n) + body
+	case prec < 0:
+		frac = bytes.TrimRight(frac, "0")
 	default:
-		return strings.Repeat(" ", n) + sign + prefix + body
+		for len(frac) < prec {
+			frac = append(frac, '0')
+		}
 	}
+	var sb strings.Builder
+	sb.WriteByte(digits[m])
+	if len(frac) != 0 || strings.Contains(flags, "#") {
+		sb.WriteByte('.')
+	}
+	sb.Write(frac)
+	sb.WriteString(expSep)
+	switch {
+	case e < 0:
+		sb.WriteByte('-')
+		e = -e
+	default:
+		sb.WriteByte('+')
+	}
+	sb.WriteString(strconv.Itoa(e))
+	return printfPad(printfSign(x, flags), prefix, sb.String(), flags, width, true)
 }

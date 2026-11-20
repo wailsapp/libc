@@ -193,3 +193,66 @@ func TestSnprintfHexFloat(t *testing.T) {
 		}
 	}
 }
+
+// Infinities and NaNs for %e, %f and %g as musl prints them, and a negative
+// precision from '*', which C takes as if it were missing. Both paths run it.
+func TestSnprintfNonFinite(t *testing.T) {
+	tls := NewTLS()
+	defer tls.Close()
+
+	// Not a Go array: the stack can move while snprintf runs.
+	const outSize = 128
+	out := Xmalloc(tls, outSize)
+	defer Xfree(tls, out)
+	pf := func(f string, args ...interface{}) string {
+		copy(formatString[:], f+"\x00")
+		n := Xsnprintf(tls, out, outSize, uintptr(unsafe.Pointer(&formatString[0])), VaList(uintptr(unsafe.Pointer(&valist[0])), args...))
+		if n < 0 || n >= outSize {
+			t.Fatalf("%s %v: snprintf returned %d", f, args, n)
+		}
+		return string(unsafe.Slice((*byte)(unsafe.Pointer(out)), n))
+	}
+	inf := math.Inf(1)
+	negNaN := math.Float64frombits(0xfff8000000000000)
+	for _, test := range []struct {
+		fmt  string
+		args []interface{}
+		want string
+	}{
+		{"%.14g", []interface{}{inf}, "inf"},
+		{"%.14g", []interface{}{-inf}, "-inf"},
+		{"%.14g", []interface{}{math.NaN()}, "nan"},
+		{"%.14g", []interface{}{negNaN}, "-nan"},
+		{"%f", []interface{}{inf}, "inf"},
+		{"%f", []interface{}{-inf}, "-inf"},
+		{"%F", []interface{}{-inf}, "-INF"},
+		{"%F", []interface{}{math.NaN()}, "NAN"},
+		{"%e", []interface{}{inf}, "inf"},
+		{"%e", []interface{}{-inf}, "-inf"},
+		{"%E", []interface{}{math.NaN()}, "NAN"},
+		{"%g", []interface{}{-inf}, "-inf"},
+		{"%G", []interface{}{inf}, "INF"},
+		{"%+f", []interface{}{inf}, "+inf"},
+		{"% e", []interface{}{inf}, " inf"},
+		{"%+g", []interface{}{math.NaN()}, "+nan"},
+		{"%#g", []interface{}{inf}, "inf"},
+		{"%5.1f", []interface{}{-inf}, " -inf"},
+		{"%-6g|", []interface{}{math.NaN()}, "nan   |"},
+		{"%010f", []interface{}{-inf}, "      -inf"},
+		{"%-010e|", []interface{}{inf}, "inf       |"},
+		{"%*g|", []interface{}{int32(-5), inf}, "inf  |"},
+		{"%*g|", []interface{}{int32(5), inf}, "  inf|"},
+		{"%2f", []interface{}{-inf}, "-inf"},
+		{"%.*f", []interface{}{int32(-1), 1.5}, "1.500000"},
+		{"%.*e", []interface{}{int32(-3), 1.5}, "1.500000e+00"},
+		{"%.*g", []interface{}{int32(-1), 0.1}, "0.1"},
+		{"%.14g", []interface{}{0.1}, "0.1"},
+		{"%.14g", []interface{}{-1e15}, "-1e+15"},
+		{"%.14g", []interface{}{math.Copysign(0, -1)}, "-0"},
+		{"x%fy%Gz", []interface{}{-inf, math.NaN()}, "x-infyNANz"},
+	} {
+		if g := pf(test.fmt, test.args...); g != test.want {
+			t.Errorf("%s %v: got %q, want %q", test.fmt, test.args, g, test.want)
+		}
+	}
+}
