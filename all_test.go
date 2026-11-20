@@ -5,6 +5,7 @@
 package libc // import "modernc.org/libc"
 
 import (
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -106,4 +107,89 @@ func TestVaListString(t *testing.T) {
 	}()
 
 	VaList(uintptr(unsafe.Pointer(&valist[0])), "foo")
+}
+
+// %a and %A as musl prints them. Both paths run it: printf.go on the
+// hand-written ports, musl's vfprintf on linux.
+//
+// %.12a is missing on purpose: musl, where long double is double, prints all
+// 13 fraction digits for it.
+func TestSnprintfHexFloat(t *testing.T) {
+	tls := NewTLS()
+	defer tls.Close()
+
+	// Not a Go array: the stack can move while snprintf runs.
+	const outSize = 128
+	out := Xmalloc(tls, outSize)
+	defer Xfree(tls, out)
+	pf := func(f string, args ...interface{}) string {
+		copy(formatString[:], f+"\x00")
+		n := Xsnprintf(tls, out, outSize, uintptr(unsafe.Pointer(&formatString[0])), VaList(uintptr(unsafe.Pointer(&valist[0])), args...))
+		if n < 0 || n >= outSize {
+			t.Fatalf("%s %v: snprintf returned %d", f, args, n)
+		}
+		return string(unsafe.Slice((*byte)(unsafe.Pointer(out)), n))
+	}
+	negZero := math.Copysign(0, -1)
+	negNaN := math.Float64frombits(0xfff8000000000000)
+	for _, test := range []struct {
+		fmt  string
+		args []interface{}
+		want string
+	}{
+		{"%a", []interface{}{0.1}, "0x1.999999999999ap-4"},
+		{"%A", []interface{}{0.1}, "0X1.999999999999AP-4"},
+		{"%a", []interface{}{-0.1}, "-0x1.999999999999ap-4"},
+		{"%La", []interface{}{0.1}, "0x1.999999999999ap-4"},
+		{"%a", []interface{}{1.0 / 3}, "0x1.5555555555555p-2"},
+		{"%a", []interface{}{1.0}, "0x1p+0"},
+		{"%a", []interface{}{-2.0}, "-0x1p+1"},
+		{"%a", []interface{}{0.5}, "0x1p-1"},
+		{"%a", []interface{}{1e30}, "0x1.93e5939a08ceap+99"},
+		{"%a", []interface{}{-3e-20}, "-0x1.1b578c96db19bp-65"},
+		{"%a", []interface{}{math.MaxFloat64}, "0x1.fffffffffffffp+1023"},
+		{"%a", []interface{}{math.SmallestNonzeroFloat64}, "0x1p-1074"},
+		{"%a", []interface{}{math.Float64frombits(0x000fffffffffffff)}, "0x1.ffffffffffffep-1023"},
+		{"%a", []interface{}{0.0}, "0x0p+0"},
+		{"%A", []interface{}{0.0}, "0X0P+0"},
+		{"%a", []interface{}{negZero}, "-0x0p+0"},
+		{"%.3a", []interface{}{0.0}, "0x0.000p+0"},
+		{"%#a", []interface{}{0.0}, "0x0.p+0"},
+		{"%+.2A", []interface{}{12.0}, "+0X1.80P+3"},
+		{"%.4A", []interface{}{-12.0}, "-0X1.8000P+3"},
+		{"%.3a", []interface{}{0.1}, "0x1.99ap-4"},
+		{"%.0a", []interface{}{1.5}, "0x2p+0"},
+		{"%.0a", []interface{}{1.25}, "0x1p+0"},
+		{"%.1a", []interface{}{1.96875}, "0x2.0p+0"},
+		{"%.1a", []interface{}{1.90625}, "0x1.ep+0"},
+		{"%.1a", []interface{}{-1.96875}, "-0x2.0p+0"},
+		{"%.13a", []interface{}{0.1}, "0x1.999999999999ap-4"},
+		{"%.15a", []interface{}{1.0}, "0x1.000000000000000p+0"},
+		{"%.*a", []interface{}{int32(-1), 0.1}, "0x1.999999999999ap-4"},
+		{"%#a", []interface{}{1.0}, "0x1.p+0"},
+		{"%#.0a", []interface{}{1.0}, "0x1.p+0"},
+		{"%+a", []interface{}{1.0}, "+0x1p+0"},
+		{"% a", []interface{}{1.0}, " 0x1p+0"},
+		{"%+ a", []interface{}{1.0}, "+0x1p+0"},
+		{"%25a", []interface{}{0.1}, "     0x1.999999999999ap-4"},
+		{"%-25a|", []interface{}{0.1}, "0x1.999999999999ap-4     |"},
+		{"%025a", []interface{}{-0.1}, "-0x00001.999999999999ap-4"},
+		{"%-025a|", []interface{}{-0.1}, "-0x1.999999999999ap-4    |"},
+		{"%*a|", []interface{}{int32(-12), 1.0}, "0x1p+0      |"},
+		{"%*a", []interface{}{int32(12), 1.0}, "      0x1p+0"},
+		{"%3a", []interface{}{1.0}, "0x1p+0"},
+		{"%a", []interface{}{math.Inf(1)}, "inf"},
+		{"%A", []interface{}{math.Inf(-1)}, "-INF"},
+		{"%+a", []interface{}{math.Inf(1)}, "+inf"},
+		{"%010a", []interface{}{math.Inf(1)}, "       inf"},
+		{"%-6a|", []interface{}{math.Inf(1)}, "inf   |"},
+		{"%a", []interface{}{math.NaN()}, "nan"},
+		{"%A", []interface{}{math.NaN()}, "NAN"},
+		{"%a", []interface{}{negNaN}, "-nan"},
+		{"x%ay%Az", []interface{}{1.0, 2.0}, "x0x1p+0y0X1P+1z"},
+	} {
+		if g := pf(test.fmt, test.args...); g != test.want {
+			t.Errorf("%s %v: got %q, want %q", test.fmt, test.args, g, test.want)
+		}
+	}
 }
