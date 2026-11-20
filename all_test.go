@@ -256,3 +256,116 @@ func TestSnprintfNonFinite(t *testing.T) {
 		}
 	}
 }
+
+// Integer conversions, %c and %s as musl prints them, including the flags,
+// widths and precisions ISO C requires. Both paths run it.
+func TestSnprintfIntegers(t *testing.T) {
+	tls := NewTLS()
+	defer tls.Close()
+
+	// Not a Go array: the stack can move while snprintf runs.
+	const outSize = 128
+	out := Xmalloc(tls, outSize)
+	defer Xfree(tls, out)
+	pf := func(f string, args ...interface{}) string {
+		copy(formatString[:], f+"\x00")
+		n := Xsnprintf(tls, out, outSize, uintptr(unsafe.Pointer(&formatString[0])), VaList(uintptr(unsafe.Pointer(&valist[0])), args...))
+		if n < 0 || n >= outSize {
+			t.Fatalf("%s %v: snprintf returned %d", f, args, n)
+		}
+		return string(unsafe.Slice((*byte)(unsafe.Pointer(out)), n))
+	}
+	alo, err := CString("alo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer Xfree(tls, alo)
+	utf8, err := CString("h\xc3\xa9llo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer Xfree(tls, utf8)
+	for _, test := range []struct {
+		fmt  string
+		args []interface{}
+		want string
+	}{
+		// Lua's strings.lua.
+		{"%#12llo", []interface{}{int64(10)}, "         012"},
+		{"%#10llx", []interface{}{int64(100)}, "      0x64"},
+		{"%#-17llX", []interface{}{int64(100)}, "0X64             "},
+		{"%013lli", []interface{}{int64(-100)}, "-000000000100"},
+		{"%2.5lld", []interface{}{int64(-100)}, "-00100"},
+		{"%.llu", []interface{}{int64(0)}, ""},
+		{"%-16c", []interface{}{int32(97)}, "a               "},
+		{"%1c%-c%-1c%c", []interface{}{int32('a'), int32('b'), int32('c'), int32('d')}, "abcd"},
+		{"%.0s", []interface{}{alo}, ""},
+		{"%.s", []interface{}{alo}, ""},
+		// Lua's files.lua.
+		{"%2.2lld", []interface{}{int64(5)}, "05"},
+
+		{"%.3d", []interface{}{int32(7)}, "007"},
+		{"%5.3d", []interface{}{int32(-7)}, " -007"},
+		{"%-6.3d|", []interface{}{int32(7)}, "007   |"},
+		{"%08.3d", []interface{}{int32(7)}, "     007"},
+		{"%08d", []interface{}{int32(-7)}, "-0000007"},
+		{"%+.3d", []interface{}{int32(7)}, "+007"},
+		{"% d", []interface{}{int32(7)}, " 7"},
+		{"%+ d", []interface{}{int32(7)}, "+7"},
+		{"%.0d", []interface{}{int32(0)}, ""},
+		{"%5.0d|", []interface{}{int32(0)}, "     |"},
+		{"%+.0d", []interface{}{int32(0)}, "+"},
+		{"%d", []interface{}{int32(0)}, "0"},
+		{"%.*d", []interface{}{int32(-1), int32(0)}, "0"},
+		{"%.*d", []interface{}{int32(4), int32(42)}, "0042"},
+		{"%*d|", []interface{}{int32(-5), int32(42)}, "42   |"},
+		{"%lld", []interface{}{int64(math.MinInt64)}, "-9223372036854775808"},
+		{"%.20lld", []interface{}{int64(math.MinInt64)}, "-09223372036854775808"},
+		{"%hd", []interface{}{int32(65535)}, "-1"},
+		{"%hhd", []interface{}{int32(255)}, "-1"},
+		{"%+u", []interface{}{int32(5)}, "5"},
+		{"% u", []interface{}{int32(5)}, "5"},
+		{"%.4u", []interface{}{int32(5)}, "0005"},
+		{"%llu", []interface{}{int64(-1)}, "18446744073709551615"},
+		{"%hu", []interface{}{int32(-1)}, "65535"},
+		{"%hhu", []interface{}{int32(-1)}, "255"},
+		{"%o", []interface{}{int32(8)}, "10"},
+		{"%#o", []interface{}{int32(8)}, "010"},
+		{"%#o", []interface{}{int32(0)}, "0"},
+		{"%#.0o", []interface{}{int32(0)}, "0"},
+		{"%#.3o", []interface{}{int32(8)}, "010"},
+		{"%#.5o", []interface{}{int32(8)}, "00010"},
+		{"%.0o", []interface{}{int32(0)}, ""},
+		{"%+ o", []interface{}{int32(8)}, "10"},
+		{"%x", []interface{}{int32(255)}, "ff"},
+		{"%X", []interface{}{int32(255)}, "FF"},
+		{"%#x", []interface{}{int32(0)}, "0"},
+		{"%#.0x|", []interface{}{int32(0)}, "|"},
+		{"%#5.0x|", []interface{}{int32(0)}, "     |"},
+		{"%#.4x", []interface{}{int32(255)}, "0x00ff"},
+		{"%#08x", []interface{}{int32(255)}, "0x0000ff"},
+		{"%#-8X|", []interface{}{int32(255)}, "0XFF    |"},
+		{"%+ x", []interface{}{int32(255)}, "ff"},
+		{"%llx", []interface{}{int64(-1)}, "ffffffffffffffff"},
+		{"%c", []interface{}{int32('x')}, "x"},
+		{"%3c|", []interface{}{int32('x')}, "  x|"},
+		{"%*c|", []interface{}{int32(-3), int32('x')}, "x  |"},
+		{"%s", []interface{}{alo}, "alo"},
+		{"%5s|", []interface{}{alo}, "  alo|"},
+		{"%-5s|", []interface{}{alo}, "alo  |"},
+		{"%.2s", []interface{}{alo}, "al"},
+		{"%5.2s|", []interface{}{alo}, "   al|"},
+		{"%.*s", []interface{}{int32(-1), alo}, "alo"},
+		{"%.*s", []interface{}{int32(1), alo}, "a"},
+		// Bytes, not runes.
+		{"%8s|", []interface{}{utf8}, "  h\xc3\xa9llo|"},
+		{"%.2s|", []interface{}{utf8}, "h\xc3|"},
+		{"%s", []interface{}{uintptr(0)}, "(null)"},
+		{"%8s|", []interface{}{uintptr(0)}, "  (null)|"},
+		{"%.3s", []interface{}{uintptr(0)}, "(nu"},
+	} {
+		if g := pf(test.fmt, test.args...); g != test.want {
+			t.Errorf("%s %v: got %q, want %q", test.fmt, test.args, g, test.want)
+		}
+	}
+}

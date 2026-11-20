@@ -160,16 +160,11 @@ more:
 			panic(todo("", mod))
 		}
 
-		if arg == 0 && hasPrecision && prec == 0 {
-			break
+		u := uint64(arg)
+		if arg < 0 {
+			u = -u
 		}
-
-		if hasPrecision {
-			panic(todo("", prec))
-		}
-
-		f := spec + "d"
-		str = fmt.Sprintf(f, arg)
+		str = printfInteger(arg < 0, u, c, flags, width, intPrec(hasPrecision, prec))
 	case 'u':
 		// The unsigned int argument is converted to unsigned decimal notation. The
 		// precision, if any, gives the minimum number of digits that must appear; if
@@ -198,16 +193,7 @@ more:
 			panic(todo("", mod))
 		}
 
-		if arg == 0 && hasPrecision && prec == 0 {
-			break
-		}
-
-		if hasPrecision {
-			panic(todo("", prec))
-		}
-
-		f := spec + "d"
-		str = fmt.Sprintf(f, arg)
+		str = printfInteger(false, arg, c, flags, width, intPrec(hasPrecision, prec))
 	case 'o':
 		// The unsigned int argument is converted to unsigned octal notation. The
 		// precision, if any, gives the minimum number of digits that must appear; if
@@ -234,16 +220,7 @@ more:
 			panic(todo("", mod))
 		}
 
-		if arg == 0 && hasPrecision && prec == 0 {
-			break
-		}
-
-		if hasPrecision {
-			panic(todo("", prec))
-		}
-
-		f := spec + "o"
-		str = fmt.Sprintf(f, arg)
+		str = printfInteger(false, arg, c, flags, width, intPrec(hasPrecision, prec))
 	case 'b':
 		// Base 2.
 		format++
@@ -355,21 +332,7 @@ more:
 			panic(todo("", mod))
 		}
 
-		if arg == 0 && hasPrecision && prec == 0 {
-			break
-		}
-
-		if strings.Contains(spec, "#") && arg == 0 {
-			spec = strings.ReplaceAll(spec, "#", "")
-		}
-		var f string
-		switch {
-		case hasPrecision:
-			f = fmt.Sprintf("%s.%d%c", spec, prec, c)
-		default:
-			f = spec + string(c)
-		}
-		str = fmt.Sprintf(f, arg)
+		str = printfInteger(false, arg, c, flags, width, intPrec(hasPrecision, prec))
 	case 'e', 'E':
 		// The double argument is rounded and converted in the style [-]d.ddde±dd where
 		// there is one digit before the decimal-point character and the number of
@@ -479,15 +442,25 @@ more:
 		arg := VaUintptr(args)
 		switch mod {
 		case modNone:
-			var f string
-			switch {
-			case hasPrecision:
-				f = fmt.Sprintf("%s.%ds", spec, prec)
-				str = fmt.Sprintf(f, GoString(arg))
+			// Like musl: bytes, not runes, a NULL pointer is "(null)", and
+			// the '0' flag doesn't apply.
+			var s string
+			switch prec := intPrec(hasPrecision, prec); {
+			case arg == 0:
+				s = "(null)"
+				if prec >= 0 && prec < len(s) {
+					s = s[:prec]
+				}
+			case prec >= 0:
+				n := 0
+				for n < prec && *(*byte)(unsafe.Pointer(arg + uintptr(n))) != 0 {
+					n++
+				}
+				s = string(unsafe.Slice((*byte)(unsafe.Pointer(arg)), n))
 			default:
-				f = spec + "s"
-				str = fmt.Sprintf(f, GoString(arg))
+				s = GoString(arg)
 			}
+			str = printfPad("", "", s, flags, width, false)
 		default:
 			panic(todo(""))
 		}
@@ -533,8 +506,8 @@ more:
 		format++
 		switch mod {
 		case modNone:
-			arg := VaInt32(args)
-			buf.WriteByte(byte(arg))
+			// The width applies, the '0' flag doesn't, as in musl.
+			str = printfPad("", "", string([]byte{byte(VaInt32(args))}), flags, width, false)
 		default:
 			panic(todo(""))
 		}
@@ -724,6 +697,70 @@ func parseLengthModifier(format uintptr) (_ uintptr, n int) {
 	default:
 		return format, 0
 	}
+}
+
+// intPrec returns the precision of a conversion, or -1 if there is none. A
+// negative precision from '*' counts as none.
+func intPrec(hasPrecision bool, prec int) int {
+	if !hasPrecision || prec < 0 {
+		return -1
+	}
+
+	return prec
+}
+
+// printfInteger formats %d, %i, %u, %o, %x or %X like musl does. u is the
+// magnitude, and neg is set for a negative %d or %i. A precision (prec >= 0)
+// gives the minimum number of digits, and the '0' flag then doesn't apply.
+// Precision 0 prints no digits for 0, except for %#o, which always starts
+// with a 0. '#' prefixes a nonzero %x or %X with 0x or 0X. '+' and ' ' apply
+// only to %d and %i. A negative width adjusts left, as the '-' flag does.
+func printfInteger(neg bool, u uint64, conv byte, flags string, width, prec int) string {
+	var digits string
+	switch {
+	case u == 0:
+		// No digits: the precision decides, see below.
+	case conv == 'o':
+		digits = strconv.FormatUint(u, 8)
+	case conv == 'x':
+		digits = strconv.FormatUint(u, 16)
+	case conv == 'X':
+		digits = strings.ToUpper(strconv.FormatUint(u, 16))
+	default:
+		digits = strconv.FormatUint(u, 10)
+	}
+	var sign string
+	switch conv {
+	case 'd', 'i':
+		switch {
+		case neg:
+			sign = "-"
+		case strings.Contains(flags, "+"):
+			sign = "+"
+		case strings.Contains(flags, " "):
+			sign = " "
+		}
+	case 'x', 'X':
+		if u != 0 && strings.Contains(flags, "#") {
+			sign = "0" + string(conv)
+		}
+	}
+	zeroOK := prec < 0
+	if conv == 'o' && strings.Contains(flags, "#") && prec < len(digits)+1 {
+		prec = len(digits) + 1
+	}
+	switch {
+	case u == 0 && prec == 0:
+		// Nothing.
+	case u == 0:
+		prec = max(prec, 1)
+	default:
+		prec = max(prec, len(digits))
+	}
+	if prec > len(digits) {
+		digits = strings.Repeat("0", prec-len(digits)) + digits
+	}
+	return printfPad(sign, "", digits, flags, width, zeroOK)
 }
 
 // printfNonFinite formats an infinity or a NaN for %a, %e, %f and %g like
