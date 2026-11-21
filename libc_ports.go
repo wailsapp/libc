@@ -13,6 +13,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"runtime"
+	"strconv"
 	"sync"
 	"unsafe"
 
@@ -508,4 +509,61 @@ func Xtmpnam(t *TLS, s uintptr) (r uintptr) {
 		return s
 	}
 	return 0
+}
+
+// strerrorBuf is the static buffer strerror returns. C lets strerror share it
+// between threads; strerror_r does not use it.
+var strerrorBuf [128]byte
+
+// char *strerror(int errnum);
+func Xstrerror(t *TLS, errnum int32) uintptr {
+	if __ccgo_strace {
+		trc("t=%v errnum=%v, (%v:)", t, errnum, origin(2))
+	}
+	s, _ := strerrorText(errnum)
+	n := copy(strerrorBuf[:len(strerrorBuf)-1], s)
+	strerrorBuf[n] = 0
+	return uintptr(unsafe.Pointer(&strerrorBuf[0]))
+}
+
+// int strerror_r(int errnum, char *buf, size_t buflen);
+//
+// strerror_r is the XSI one of the BSDs, macOS and illumos. It writes what
+// strerror returns to buf and returns 0. If buf is too small, it writes as
+// much as fits and returns ERANGE. For an unknown errnum it returns EINVAL.
+func Xstrerror_r(t *TLS, errnum int32, buf uintptr, buflen types.Size_t) (r int32) {
+	if __ccgo_strace {
+		trc("t=%v errnum=%v buf=%v buflen=%v, (%v:)", t, errnum, buf, buflen, origin(2))
+		defer func() { trc("-> %v", r) }()
+	}
+	s, known := strerrorText(errnum)
+	if uint64(len(s)) >= uint64(buflen) {
+		r = errno.ERANGE
+		if buflen == 0 {
+			return r
+		}
+
+		s = s[:buflen-1]
+	}
+	if !known {
+		r = errno.EINVAL
+	}
+	b := unsafe.Slice((*byte)(unsafe.Pointer(buf)), len(s)+1)
+	copy(b, s)
+	b[len(s)] = 0
+	return r
+}
+
+// strerrorText returns strerror(errnum) as the system's libc writes it, see
+// strerrorTexts, and reports whether errnum is a known error number.
+func strerrorText(errnum int32) (s string, known bool) {
+	if errnum >= 0 && int(errnum) < len(strerrorTexts) {
+		return strerrorTexts[errnum], true
+	}
+
+	if strerrorUnknownNumber {
+		return strerrorUnknown + strconv.Itoa(int(errnum)), false
+	}
+
+	return strerrorUnknown, false
 }

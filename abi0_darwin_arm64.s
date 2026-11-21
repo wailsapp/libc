@@ -4313,6 +4313,23 @@ TEXT ·Y__ctype_get_mb_cur_max(SB),$16-16
 	MOVD R0, _1+8(FP)
 	RET
 
+// func Y__darwin_check_fd_set_overflow(tls *TLS, _ int32, _ uintptr, _ int32) (_4 int32)
+TEXT ·Y__darwin_check_fd_set_overflow(SB),$40-36
+	GO_ARGS
+	NO_LOCAL_POINTERS
+	MOVD tls+0(FP), R0
+	MOVD R0, 8(RSP)
+	MOVW _+8(FP), R0
+	MOVW R0, 16(RSP)
+	MOVD _+16(FP), R0
+	MOVD R0, 24(RSP)
+	MOVW _+24(FP), R0
+	MOVW R0, 32(RSP)
+	CALL ·X__darwin_check_fd_set_overflow(SB)
+	MOVW 40(RSP), R0
+	MOVW R0, _4+32(FP)
+	RET
+
 // func Y__darwin_fd_clr(tls *TLS, _fd int32, _p uintptr) (_3 int32)
 TEXT ·Y__darwin_fd_clr(SB),$32-28
 	GO_ARGS
@@ -11769,7 +11786,7 @@ TEXT ·Ystrerror(SB),$24-24
 	MOVD R0, _2+16(FP)
 	RET
 
-// func Ystrerror_r(t *TLS, errnum int32, buf uintptr, buflen size_t) (_4 int32)
+// func Ystrerror_r(t *TLS, errnum int32, buf uintptr, buflen types.Size_t) (r int32)
 TEXT ·Ystrerror_r(SB),$40-36
 	GO_ARGS
 	NO_LOCAL_POINTERS
@@ -11783,7 +11800,7 @@ TEXT ·Ystrerror_r(SB),$40-36
 	MOVD R0, 32(RSP)
 	CALL ·Xstrerror_r(SB)
 	MOVW 40(RSP), R0
-	MOVW R0, _4+32(FP)
+	MOVW R0, r+32(FP)
 	RET
 
 // func Ystrftime(tls *TLS, s uintptr, n size_t, f uintptr, tm uintptr) (r size_t)
