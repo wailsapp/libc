@@ -9,7 +9,9 @@
 package libc // import "modernc.org/libc"
 
 import (
+	"bufio"
 	"io"
+	"math/rand/v2"
 	"runtime"
 	"sync"
 	"unsafe"
@@ -431,4 +433,79 @@ func reopenPath(fd int, path string, flags int) error {
 		return err
 	}
 	return nil
+}
+
+// int fscanf(FILE *stream, const char *format, ...);
+func Xfscanf(t *TLS, stream, format, va uintptr) int32 {
+	if __ccgo_strace {
+		trc("t=%v stream=%v format=%v va=%v, (%v:)", t, stream, format, va, origin(2))
+	}
+	return scanf(&byteScanner{t: t, stream: stream}, format, va)
+}
+
+// byteScanner reads a stream for scanf. UnreadByte pushes the last byte read
+// back with ungetc, so scanf leaves the stream at the first byte it did not
+// use.
+type byteScanner struct {
+	t      *TLS
+	stream uintptr
+
+	last byte
+	ok   bool // last holds a byte read and not yet pushed back
+}
+
+func (s *byteScanner) ReadByte() (byte, error) {
+	c := Xfgetc(s.t, s.stream)
+	if c < 0 {
+		s.ok = false
+		return 0, io.EOF
+	}
+
+	s.last = byte(c)
+	s.ok = true
+	return byte(c), nil
+}
+
+func (s *byteScanner) UnreadByte() error {
+	if !s.ok {
+		return bufio.ErrInvalidUnreadByte
+	}
+
+	s.ok = false
+	Xungetc(s.t, int32(s.last), s.stream)
+	return nil
+}
+
+// tmpnamBuf is the static buffer tmpnam uses when its argument is NULL.
+// L_tmpnam is at least 25 on these ports, more than the names need.
+var tmpnamBuf [20]byte
+
+// char *tmpnam(char *s);
+//
+// tmpnam makes names as musl does: /tmp/tmpnam_ and six random letters and
+// digits. It returns the first name that does not exist, written to s or, if s
+// is NULL, to a static buffer. It returns NULL if 100 names all exist.
+func Xtmpnam(t *TLS, s uintptr) (r uintptr) {
+	if __ccgo_strace {
+		trc("t=%v s=%v, (%v:)", t, s, origin(2))
+		defer func() { trc("-> %v", r) }()
+	}
+	const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+	name := []byte("/tmp/tmpnam_XXXXXX\x00")
+	for range 100 {
+		for i := len(name) - 7; i < len(name)-1; i++ {
+			name[i] = chars[rand.IntN(len(chars))]
+		}
+		var st unix.Stat_t
+		if err := unix.Lstat(string(name[:len(name)-1]), &st); err != unix.ENOENT {
+			continue
+		}
+
+		if s == 0 {
+			s = uintptr(unsafe.Pointer(&tmpnamBuf[0]))
+		}
+		copy(unsafe.Slice((*byte)(unsafe.Pointer(s)), len(name)), name)
+		return s
+	}
+	return 0
 }

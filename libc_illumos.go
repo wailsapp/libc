@@ -7,7 +7,6 @@ package libc // import "modernc.org/libc"
 import (
 	// "encoding/hex"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1374,14 +1373,6 @@ func Xferror(t *TLS, stream uintptr) int32 {
 	return Bool32(file(stream).err())
 }
 
-// int fscanf(FILE *stream, const char *format, ...);
-func Xfscanf(t *TLS, stream, format, va uintptr) int32 {
-	if __ccgo_strace {
-		trc("t=%v va=%v, (%v:)", t, va, origin(2))
-	}
-	return scanf(&byteScanner{t: t, stream: stream}, format, va)
-}
-
 // int fputs(const char *s, FILE *stream);
 func Xfputs(t *TLS, s, stream uintptr) int32 {
 	if __ccgo_strace {
@@ -2079,28 +2070,6 @@ func Xnanosleep(t *TLS, req, rem uintptr) int32 {
 	v := *(*ctime.Timespec)(unsafe.Pointer(req))
 	time.Sleep(time.Second*time.Duration(v.Ftv_sec) + time.Duration(v.Ftv_nsec))
 	return 0
-}
-
-type byteScanner struct {
-	t      *TLS
-	stream uintptr
-
-	last byte
-}
-
-func (s *byteScanner) ReadByte() (byte, error) {
-	c := Xfgetc(s.t, s.stream)
-	if c < 0 {
-		return 0, io.EOF
-	}
-
-	s.last = byte(c)
-	return byte(c), nil
-}
-
-func (s *byteScanner) UnreadByte() error {
-	Xungetc(s.t, int32(s.last), s.stream)
-	return nil
 }
 
 // int clock_gettime(clockid_t clk_id, struct timespec *tp);
