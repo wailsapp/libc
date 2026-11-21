@@ -16,6 +16,7 @@ import (
 	_ "golang.org/x/tools/go/packages" // genasm.go
 	ccgo "modernc.org/ccgo/v4/lib"
 	_ "modernc.org/goabi0" // genasm.go
+	"modernc.org/libc/errno"
 )
 
 var (
@@ -366,6 +367,78 @@ func TestSnprintfIntegers(t *testing.T) {
 	} {
 		if g := pf(test.fmt, test.args...); g != test.want {
 			t.Errorf("%s %v: got %q, want %q", test.fmt, test.args, g, test.want)
+		}
+	}
+}
+
+// fwrite returns the number of complete items written and sets the stream's
+// error flag when it cannot write. Both paths run it.
+func TestFwriteError(t *testing.T) {
+	tls := NewTLS()
+	defer tls.Close()
+
+	cstr := func(s string) uintptr {
+		p, err := CString(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return p
+	}
+	fn := filepath.Join(t.TempDir(), "ro.txt")
+	path := cstr(fn)
+	defer Xfree(tls, path)
+	data := cstr("abcdefg")
+	defer Xfree(tls, data)
+	w := cstr("w")
+	defer Xfree(tls, w)
+	r := cstr("r")
+	defer Xfree(tls, r)
+
+	f := Xfopen(tls, path, w)
+	if f == 0 {
+		t.Fatalf("fopen %q, \"w\" failed", fn)
+	}
+
+	if g, e := Xfwrite(tls, data, 2, 3, f), 3; int(g) != e {
+		t.Errorf("fwrite 2 x 3: got %v, want %v", g, e)
+	}
+	if g := Xfwrite(tls, data, 0, 3, f); g != 0 {
+		t.Errorf("fwrite 0 x 3: got %v, want 0", g)
+	}
+	if g := Xfwrite(tls, data, 3, 0, f); g != 0 {
+		t.Errorf("fwrite 3 x 0: got %v, want 0", g)
+	}
+	if Xferror(tls, f) != 0 {
+		t.Errorf("ferror set after good writes")
+	}
+	Xfclose(tls, f)
+	if b, err := os.ReadFile(fn); err != nil || string(b) != "abcdef" {
+		t.Fatalf("file content %q, %v, want \"abcdef\"", b, err)
+	}
+
+	if f = Xfopen(tls, path, r); f == 0 {
+		t.Fatalf("fopen %q, \"r\" failed", fn)
+	}
+
+	defer Xfclose(tls, f)
+	errnop := (*int32)(unsafe.Pointer(X__errno_location(tls)))
+	*errnop = 0
+	// Lua's files.lua writes to a stream opened "r" and wants an error.
+	if g := Xfwrite(tls, data, 1, 4, f); g != 0 {
+		t.Errorf("fwrite to a stream opened \"r\": got %v, want 0", g)
+	}
+	if Xferror(tls, f) == 0 {
+		t.Errorf("fwrite to a stream opened \"r\": ferror not set")
+	}
+	switch goos {
+	case "linux", "windows":
+		// musl fails before write(2) and leaves errno alone; C does not
+		// require it.
+	default:
+		// The BSD libcs and illumos set EBADF.
+		if *errnop != errno.EBADF {
+			t.Errorf("fwrite to a stream opened \"r\": errno %v, want EBADF (%v)", *errnop, errno.EBADF)
 		}
 	}
 }

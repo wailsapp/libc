@@ -1456,11 +1456,10 @@ func Xfwrite(t *TLS, ptr uintptr, size, nmemb types.Size_t, stream uintptr) type
 	if size == 0 || nmemb == 0 {
 		return 0
 	}
-	buf := unsafe.Slice((*byte)(unsafe.Pointer(ptr)), nmemb*size)
-	m, err := unix.Write(int(file(stream).fd()), buf)
+	m, err := writeAll(int(file(stream).fd()), unsafe.Slice((*byte)(unsafe.Pointer(ptr)), size*nmemb))
 	if err != nil {
+		t.setErrno(err)
 		file(stream).setErr()
-		return 0
 	}
 
 	// if dmesgs {

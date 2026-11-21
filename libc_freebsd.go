@@ -1335,10 +1335,10 @@ func Xfwrite(t *TLS, ptr uintptr, size, nmemb types.Size_t, stream uintptr) type
 	if size == 0 || nmemb == 0 {
 		return 0
 	}
-	m, _, err := unix.Syscall(unix.SYS_WRITE, uintptr(file(stream).fd()), ptr, uintptr(size*nmemb))
-	if err != 0 {
+	m, err := writeAll(int(file(stream).fd()), unsafe.Slice((*byte)(unsafe.Pointer(ptr)), size*nmemb))
+	if err != nil {
+		t.setErrno(err)
 		file(stream).setErr()
-		return 0
 	}
 
 	// if dmesgs {

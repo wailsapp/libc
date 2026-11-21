@@ -1824,29 +1824,18 @@ func Xfwrite(t *TLS, ptr uintptr, size, nmemb types.Size_t, stream uintptr) type
 	defer file(stream).mu().Unlock()
 
 	file(stream).unread()
-	fd := uintptr(file(stream).fd())
-	count := size * nmemb
-	var n int
-	var err error
-	switch {
-	case count == 0:
-		n, err = unix.Write(int(fd), nil)
-	default:
-		n, err = unix.Write(int(fd), (*RawMem)(unsafe.Pointer(ptr))[:count:count])
-		if dmesgs {
-			dmesg("%v: fd %v, count %#x\n%s", origin(1), fd, count, hex.Dump((*RawMem)(unsafe.Pointer(ptr))[:count:count]))
-		}
+	fd := file(stream).fd()
+	b := unsafe.Slice((*byte)(unsafe.Pointer(ptr)), size*nmemb)
+	if dmesgs {
+		dmesg("%v: fd %v, count %#x\n%s", origin(1), fd, len(b), hex.Dump(b))
 	}
+	n, err := writeAll(int(fd), b)
 	if err != nil {
 		if dmesgs {
 			dmesg("%v: %v FAIL", origin(1), err)
 		}
+		t.setErrno(err)
 		file(stream).setErr()
-		return types.Size_t(n) / size
-	}
-
-	if dmesgs {
-		dmesg("%v: ok", origin(1))
 	}
 	return types.Size_t(n) / size
 }
