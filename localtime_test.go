@@ -114,7 +114,8 @@ func TestMktimePosixTZ(t *testing.T) {
 		{"EST5EDT,M3.2.0,M11.1.0", 0, 1767286800}, // 2026-01-01 12:00 EST
 	} {
 		withTZ(t, test.tz, func(tls *TLS, tp, tm uintptr) {
-			*(*time.Tm)(unsafe.Pointer(tm)) = time.Tm{Ftm_year: 126, Ftm_mon: test.mon, Ftm_mday: 1, Ftm_hour: 12}
+			// tm_isdst -1 lets the zone decide; 0 would say DST is not in effect.
+			*(*time.Tm)(unsafe.Pointer(tm)) = time.Tm{Ftm_year: 126, Ftm_mon: test.mon, Ftm_mday: 1, Ftm_hour: 12, Ftm_isdst: -1}
 			if got := int64(Xmktime(tls, tm)); got != test.want {
 				t.Errorf("%s month %d: mktime %d, want %d", test.tz, test.mon+1, got, test.want)
 			}

@@ -1967,3 +1967,10 @@ func Xisxdigit(t *TLS, c int32) int32 {
 	}
 	return Bool32(c >= '0' && c <= '9' || c|32 >= 'a' && c|32 <= 'f')
 }
+
+// tmSetZone sets the zone fields of tm for a time at off seconds east of UTC,
+// as localtime_r does.
+func tmSetZone(tm *time.Tm, off int) {
+	setGmtoff(&tm.Ftm_gmtoff, off)
+	tm.Ftm_zone = 0
+}

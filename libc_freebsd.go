@@ -2351,3 +2351,10 @@ func Xisblank(t *TLS, c int32) int32 {
 	}
 	return Bool32(c == ' ' || c == '\t')
 }
+
+// tmSetZone sets the zone fields of tm for a time at off seconds east of UTC,
+// as localtime_r does.
+func tmSetZone(tm *time.Tm, off int) {
+	setTmGmtoff(tm, off)
+	tm.Ftm_zone = 0
+}

@@ -8324,3 +8324,7 @@ func ReleaseWindowsHandle(fd int32) (windows.Handle, bool) {
 	remFile(f)
 	return f.Handle, true
 }
+
+// tmSetZone would set the zone fields of tm, which this struct tm does not
+// have.
+func tmSetZone(tm *time.Tm, off int) {}

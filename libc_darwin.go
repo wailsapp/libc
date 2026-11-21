@@ -3517,3 +3517,10 @@ func Xopenpty(t *TLS, amaster, aslave, name, termp, winp uintptr) int32 {
 	}
 	return 0
 }
+
+// tmSetZone sets the zone fields of tm for a time at off seconds east of UTC,
+// as localtime_r does.
+func tmSetZone(tm *time.Tm, off int) {
+	tm.Ftm_gmtoff = int64(off)
+	tm.Ftm_zone = 0
+}

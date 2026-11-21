@@ -2765,3 +2765,10 @@ const (
 	ftwMaxFDs      = 64   // OPEN_MAX of <sys/syslimits.h>, the largest nfds ftw accepts
 	ftwFollowLinks = true // ftw follows symbolic links below the root
 )
+
+// tmSetZone sets the zone fields of tm for a time at off seconds east of UTC,
+// as localtime_r does.
+func tmSetZone(tm *time.Tm, off int) {
+	setGmtoff(&tm.Ftm_gmtoff, off)
+	tm.Ftm_zone = 0
+}

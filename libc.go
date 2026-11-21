@@ -2259,25 +2259,64 @@ func posixTZLocation(s string) (*gotime.Location, bool) {
 }
 
 // time_t mktime(struct tm *tm);
+//
+// mktime reads tm as a local time, with fields outside their ranges, and
+// ignores tm_wday and tm_yday. A tm_isdst > 0 says DST is in effect and 0 says
+// it is not, which picks the offset of a wall time the zone repeats or skips;
+// a negative one lets the zone decide. On success mktime sets every field of tm
+// to the normalized time, as localtime_r does. If the result does not fit
+// time_t or tm_year, it returns -1, sets EOVERFLOW and leaves tm alone.
 func Xmktime(t *TLS, ptm uintptr) (r time.Time_t) {
 	if __ccgo_strace {
 		trc("t=%v ptm=%v, (%v:)", t, ptm, origin(2))
+		defer func() { trc("-> %v", r) }()
 	}
-	loc := getLocalLocation()
-	tt := gotime.Date(
-		int((*time.Tm)(unsafe.Pointer(ptm)).Ftm_year+1900),
-		gotime.Month((*time.Tm)(unsafe.Pointer(ptm)).Ftm_mon+1),
-		int((*time.Tm)(unsafe.Pointer(ptm)).Ftm_mday),
-		int((*time.Tm)(unsafe.Pointer(ptm)).Ftm_hour),
-		int((*time.Tm)(unsafe.Pointer(ptm)).Ftm_min),
-		int((*time.Tm)(unsafe.Pointer(ptm)).Ftm_sec),
-		0,
-		loc,
-	)
-	(*time.Tm)(unsafe.Pointer(ptm)).Ftm_wday = int32(tt.Weekday())
-	(*time.Tm)(unsafe.Pointer(ptm)).Ftm_yday = int32(tt.YearDay() - 1)
-	r = time.Time_t(tt.Unix())
-	return r
+	tm := (*time.Tm)(unsafe.Pointer(ptm))
+	tt := gotime.Date(int(tm.Ftm_year)+1900, gotime.Month(tm.Ftm_mon)+1, int(tm.Ftm_mday), int(tm.Ftm_hour), int(tm.Ftm_min), int(tm.Ftm_sec), 0, getLocalLocation())
+	if tm.Ftm_isdst >= 0 && tt.IsDST() != (tm.Ftm_isdst > 0) {
+		tt = mktimeOtherOffset(tt, tm.Ftm_isdst > 0)
+	}
+	u := tt.Unix()
+	if y := int64(tt.Year()) - 1900; y != int64(int32(y)) || int64(time.Time_t(u)) != u {
+		t.setErrno(errno.EOVERFLOW)
+		return -1
+	}
+
+	_, off := tt.Zone()
+	tm.Ftm_sec = int32(tt.Second())
+	tm.Ftm_min = int32(tt.Minute())
+	tm.Ftm_hour = int32(tt.Hour())
+	tm.Ftm_mday = int32(tt.Day())
+	tm.Ftm_mon = int32(tt.Month() - 1)
+	tm.Ftm_year = int32(tt.Year() - 1900)
+	tm.Ftm_wday = int32(tt.Weekday())
+	tm.Ftm_yday = int32(tt.YearDay() - 1)
+	tm.Ftm_isdst = Bool32(tt.IsDST())
+	tmSetZone(tm, off)
+	return time.Time_t(u)
+}
+
+// mktimeOtherOffset returns the instant at which the wall clock shows what it
+// shows at tt, read with the offset of the zone period next to tt's whose DST
+// state is dst, as musl does with its opposite offset. It returns tt if neither
+// neighboring period has that state.
+func mktimeOtherOffset(tt gotime.Time, dst bool) gotime.Time {
+	_, off := tt.Zone()
+	start, end := tt.ZoneBounds()
+	var near []gotime.Time
+	if !start.IsZero() {
+		near = append(near, start.Add(-gotime.Second))
+	}
+	if !end.IsZero() {
+		near = append(near, end)
+	}
+	for _, u := range near {
+		if u = u.In(tt.Location()); u.IsDST() == dst {
+			_, o := u.Zone()
+			return tt.Add(gotime.Duration(off-o) * gotime.Second)
+		}
+	}
+	return tt
 }
 
 // char *strpbrk(const char *s, const char *accept);

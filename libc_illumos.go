@@ -2164,3 +2164,7 @@ func Xpthread_mutexattr_settype(tls *TLS, a uintptr, type1 int32) int32 {
 		return errno.EINVAL
 	}
 }
+
+// tmSetZone would set the zone fields of tm, which this struct tm does not
+// have.
+func tmSetZone(tm *ctime.Tm, off int) {}
