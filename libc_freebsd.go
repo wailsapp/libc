@@ -84,28 +84,36 @@ func (f file) setFd(fd int32) { (*stdio.FILE)(unsafe.Pointer(f)).F_file = int16(
 // id returns the address that identifies f, see stdio_unbuffered.go.
 func (f file) id() uintptr { return uintptr(f) }
 
+// fileEOF and fileErr are the FILE _flags bits of the system stdio.h, __SEOF
+// and __SERR. Its feof, ferror and clearerr macros, and their _unlocked forms,
+// read and clear these bits in transpiled code, so the functions must use them too.
+const (
+	fileEOF = 0x20 // __SEOF
+	fileErr = 0x40 // __SERR
+)
+
 func (f file) err() bool {
-	return (*stdio.FILE)(unsafe.Pointer(f)).F_flags&1 != 0
+	return (*stdio.FILE)(unsafe.Pointer(f)).F_flags&fileErr != 0
 }
 
 func (f file) setErr() {
-	(*stdio.FILE)(unsafe.Pointer(f)).F_flags |= 1
+	(*stdio.FILE)(unsafe.Pointer(f)).F_flags |= fileErr
 }
 
 func (f file) clearErr() {
-	(*stdio.FILE)(unsafe.Pointer(f)).F_flags &^= 3
+	(*stdio.FILE)(unsafe.Pointer(f)).F_flags &^= fileErr | fileEOF
 }
 
 func (f file) eof() bool {
-	return (*stdio.FILE)(unsafe.Pointer(f)).F_flags&2 != 0
+	return (*stdio.FILE)(unsafe.Pointer(f)).F_flags&fileEOF != 0
 }
 
 func (f file) setEOF() {
-	(*stdio.FILE)(unsafe.Pointer(f)).F_flags |= 2
+	(*stdio.FILE)(unsafe.Pointer(f)).F_flags |= fileEOF
 }
 
 func (f file) clearEOF() {
-	(*stdio.FILE)(unsafe.Pointer(f)).F_flags &^= 2
+	(*stdio.FILE)(unsafe.Pointer(f)).F_flags &^= fileEOF
 }
 
 // sysRead reads up to n bytes into the C memory at p from the descriptor of f.
@@ -1710,6 +1718,9 @@ func X__swbuf(t *TLS, n int32, file uintptr) int32 {
 	if __ccgo_strace {
 		trc("t=%v n=%v file=%v, (%v:)", t, n, file, origin(2))
 	}
+	// The putc_unlocked macro calls __swbuf once --_w went negative. As in
+	// __srget, put _w back to 0 so it cannot wrap.
+	(*stdio.FILE)(unsafe.Pointer(file)).F_w = 0
 	return Xfputc(t, n, file) //TODO improve performance, use a real buffer.
 }
 
@@ -1928,6 +1939,10 @@ func X__srget(t *TLS, stream uintptr) int32 {
 	if __ccgo_strace {
 		trc("t=%v stream=%v, (%v:)", t, stream, origin(2))
 	}
+	// The getc_unlocked macro calls __srget once --_r went negative. Input is not
+	// buffered here, so put _r back to 0: else it counts down on every call and
+	// after 2^31 of them wraps, and the macro reads through the NULL _p.
+	(*stdio.FILE)(unsafe.Pointer(stream)).F_r = 0
 	return Xgetc(t, stream)
 }
 

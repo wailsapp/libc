@@ -90,28 +90,36 @@ type file uintptr
 func (f file) fd() int32      { return int32((*stdio.FILE)(unsafe.Pointer(f)).F_file) }
 func (f file) setFd(fd int32) { (*stdio.FILE)(unsafe.Pointer(f)).F_file = int16(fd) }
 
+// fileEOF and fileErr are the FILE _flags bits of the system stdio.h, __SEOF
+// and __SERR. Its feof, ferror and clearerr macros, and their _unlocked forms,
+// read and clear these bits in transpiled code, so the functions must use them too.
+const (
+	fileEOF = 0x20 // __SEOF
+	fileErr = 0x40 // __SERR
+)
+
 func (f file) err() bool {
-	return (*stdio.FILE)(unsafe.Pointer(f)).F_flags&1 != 0
+	return (*stdio.FILE)(unsafe.Pointer(f)).F_flags&fileErr != 0
 }
 
 func (f file) setErr() {
-	(*stdio.FILE)(unsafe.Pointer(f)).F_flags |= 1
+	(*stdio.FILE)(unsafe.Pointer(f)).F_flags |= fileErr
 }
 
 func (f file) clearErr() {
-	(*stdio.FILE)(unsafe.Pointer(f)).F_flags &^= 3
+	(*stdio.FILE)(unsafe.Pointer(f)).F_flags &^= fileErr | fileEOF
 }
 
 func (f file) eof() bool {
-	return (*stdio.FILE)(unsafe.Pointer(f)).F_flags&2 != 0
+	return (*stdio.FILE)(unsafe.Pointer(f)).F_flags&fileEOF != 0
 }
 
 func (f file) setEOF() {
-	(*stdio.FILE)(unsafe.Pointer(f)).F_flags |= 2
+	(*stdio.FILE)(unsafe.Pointer(f)).F_flags |= fileEOF
 }
 
 func (f file) clearEOF() {
-	(*stdio.FILE)(unsafe.Pointer(f)).F_flags &^= 2
+	(*stdio.FILE)(unsafe.Pointer(f)).F_flags &^= fileEOF
 }
 
 func (f file) close(t *TLS) int32 {
