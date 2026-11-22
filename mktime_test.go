@@ -97,10 +97,7 @@ func TestMktime(t *testing.T) {
 	last := time.Tm{Ftm_year: 1<<31 - 1, Ftm_mon: 11, Ftm_mday: 31, Ftm_hour: 23, Ftm_min: 59, Ftm_sec: 59, Ftm_isdst: -1}
 	*tm = last
 	*errnop = 0
-	switch r := Xmktime(tls, ptm); {
-	case wide && (r == -1 || tm.Ftm_year != last.Ftm_year || tm.Ftm_mon != 11 || tm.Ftm_mday != 31 || tm.Ftm_sec != 59):
-		t.Errorf("mktime(last second of tm_year INT_MAX) = %v, errno %v, tm %+v", r, *errnop, *tm)
-	case !wide && (r != -1 || *errnop != errno.EOVERFLOW):
+	if r := Xmktime(tls, ptm); !wide && (r != -1 || *errnop != errno.EOVERFLOW) {
 		t.Errorf("mktime(last second of tm_year INT_MAX), 32-bit time_t = %v, errno %v; want -1, EOVERFLOW", r, *errnop)
 	}
 	*tm = last
@@ -109,18 +106,56 @@ func TestMktime(t *testing.T) {
 	if r := Xmktime(tls, ptm); r != -1 || *errnop != errno.EOVERFLOW || tm.Ftm_sec != 60 {
 		t.Errorf("mktime(one second past tm_year INT_MAX) = %v, errno %v, tm_sec %v; want -1, EOVERFLOW, tm unchanged", r, *errnop, tm.Ftm_sec)
 	}
+	if !wide {
+		return
+	}
 
-	// Lua's files.lua: os.date("%Y", 2^60) must fail, 2^60 s is past tm_year.
-	if wide {
-		tp := Xmalloc(tls, 8)
-		defer Xfree(tls, tp)
-		*(*int64)(unsafe.Pointer(tp)) = 1 << 60
-		*errnop = 0
-		if r := Xlocaltime_r(tls, tp, ptm); r != 0 || *errnop != errno.EOVERFLOW {
-			t.Errorf("localtime_r(2^60) = %#x, errno %v; want NULL, EOVERFLOW (%v)", r, *errnop, errno.EOVERFLOW)
+	// Years and carries past 32 bits, where Go's int has 32 bits too (freebsd/arm).
+	// The values are those of musl, which has no such limit.
+	for _, test := range []struct {
+		in   fields
+		want int64
+		out  fields
+	}{
+		{fields{1<<31 - 1, 11, 31, 23, 59, 59, 0, 0, -1}, 67768036191676799, fields{1<<31 - 1, 11, 31, 23, 59, 59, 3, 364, 0}},
+		{fields{-1 << 31, 0, 1, 0, 0, 0, 0, 0, -1}, -67768040609740800, fields{-1 << 31, 0, 1, 0, 0, 0, 4, 0, 0}},
+		{fields{70, 0, 1<<31 - 1, 1<<31 - 1, 1<<31 - 1, 1<<31 - 1, 0, 0, -1}, 193404524646067, fields{6128815, 4, 30, 12, 21, 7, 0, 149, 0}},
+		{fields{70, 1<<31 - 1, 1, 0, 0, 0, 0, 0, -1}, 5647336530739200, fields{178957040, 7, 1, 0, 0, 0, 1, 213, 0}},
+	} {
+		*tm = time.Tm{}
+		tm.Ftm_year, tm.Ftm_mon, tm.Ftm_mday, tm.Ftm_hour, tm.Ftm_min, tm.Ftm_sec = test.in.year, test.in.mon, test.in.mday, test.in.hour, test.in.min, test.in.sec
+		tm.Ftm_isdst = test.in.isdst
+		if r := Xmktime(tls, ptm); int64(r) != test.want || got() != test.out {
+			t.Errorf("mktime(%+v) = %v, %+v; want %v, %+v", test.in, r, got(), test.want, test.out)
 		}
-		if r := Xlocaltime(tls, tp); r != 0 {
-			t.Errorf("localtime(2^60) = %#x, want NULL", r)
+	}
+
+	tp := Xmalloc(tls, 8)
+	defer Xfree(tls, tp)
+	for _, test := range []struct {
+		ts  int64
+		out fields // all zero: NULL with EOVERFLOW
+	}{
+		{67768036191676799, fields{1<<31 - 1, 11, 31, 23, 59, 59, 3, 364, 0}},
+		{67768036191676800, fields{}},
+		{-67768040609740800, fields{-1 << 31, 0, 1, 0, 0, 0, 4, 0, 0}},
+		{-67768040609740801, fields{}},
+		{1 << 60, fields{}}, // Lua's files.lua: os.date("%Y", 2^60) must fail
+	} {
+		*(*int64)(unsafe.Pointer(tp)) = test.ts
+		*tm = time.Tm{}
+		*errnop = 0
+		r := Xlocaltime_r(tls, tp, ptm)
+		switch {
+		case test.out == fields{}:
+			if r != 0 || *errnop != errno.EOVERFLOW {
+				t.Errorf("localtime_r(%v) = %#x, errno %v; want NULL, EOVERFLOW (%v)", test.ts, r, *errnop, errno.EOVERFLOW)
+			}
+			if r := Xlocaltime(tls, tp); r != 0 {
+				t.Errorf("localtime(%v) = %#x, want NULL", test.ts, r)
+			}
+		case r == 0 || got() != test.out:
+			t.Errorf("localtime_r(%v) = %#x, %+v; want %+v", test.ts, r, got(), test.out)
 		}
 	}
 }

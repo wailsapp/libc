@@ -2272,19 +2272,80 @@ func Xmktime(t *TLS, ptm uintptr) (r time.Time_t) {
 		defer func() { trc("-> %v", r) }()
 	}
 	tm := (*time.Tm)(unsafe.Pointer(ptm))
-	tt := gotime.Date(int(tm.Ftm_year)+1900, gotime.Month(tm.Ftm_mon)+1, int(tm.Ftm_mday), int(tm.Ftm_hour), int(tm.Ftm_min), int(tm.Ftm_sec), 0, getLocalLocation())
+	// time.Date would normalize the fields too, but in int, which has 32 bits on
+	// 386 and arm, where tm_year INT_MAX and the carries would wrap.
+	sec, min, hour, day := int64(tm.Ftm_sec), int64(tm.Ftm_min), int64(tm.Ftm_hour), int64(tm.Ftm_mday)
+	min, sec = min+floorDiv(sec, 60), floorMod(sec, 60)
+	hour, min = hour+floorDiv(min, 60), floorMod(min, 60)
+	day, hour = day+floorDiv(hour, 24), floorMod(hour, 24)
+	year, mon := int64(tm.Ftm_year)+1900+floorDiv(int64(tm.Ftm_mon), 12), floorMod(int64(tm.Ftm_mon), 12)
+	if c := day / tmCycleDays; c != 0 {
+		day -= c * tmCycleDays
+		year += c * tmCycleYears
+	}
+	k := tmCyclesOfYear(year)
+	tt := gotime.Date(int(year-k*tmCycleYears), gotime.Month(mon)+1, int(day), int(hour), int(min), int(sec), 0, getLocalLocation())
 	if tm.Ftm_isdst >= 0 && tt.IsDST() != (tm.Ftm_isdst > 0) {
 		tt = mktimeOtherOffset(tt, tm.Ftm_isdst > 0)
 	}
-	u := tt.Unix()
-	if y := int64(tt.Year()) - 1900; y != int64(int32(y)) || int64(time.Time_t(u)) != u {
+	u := tt.Unix() + k*tmCycleSecs
+	if y := int64(tt.Year()) + k*tmCycleYears - 1900; y != int64(int32(y)) || int64(time.Time_t(u)) != u {
 		t.setErrno(errno.EOVERFLOW)
 		return -1
 	}
 
-	setTm(tm, tt)
+	setTm(tm, tt, k)
 	return time.Time_t(u)
 }
+
+// Go's time.Date takes, and Time.Year returns, the year as an int, which has
+// 32 bits on 386 and arm, while mktime and localtime_r reach years up to
+// tm_year INT_MAX. Times that far away are moved by whole 400-year Gregorian
+// cycles into the years 9970 to 10369, or -6430 to -6031 for the past, and
+// moved back after. A cycle is 146097 days, a whole number of weeks, so dates,
+// weekdays and leap days repeat exactly. So does the local time: that far from
+// the zone's transitions it follows the zone's yearly rule, or its first
+// offset before them.
+const (
+	tmCycleYears = 400
+	tmCycleDays  = 146097
+	tmCycleSecs  = tmCycleDays * 86400
+	tmFarYears   = 1 << 20 // well past any zone's transitions, well within 32 bits
+	tmFarSecs    = tmFarYears * 31556952
+)
+
+// tmCyclesOfYear returns the number of cycles to move year by.
+func tmCyclesOfYear(year int64) int64 {
+	switch {
+	case year > tmFarYears:
+		return (year - 9970) / tmCycleYears
+	case year < -tmFarYears:
+		return floorDiv(year+6430, tmCycleYears)
+	}
+	return 0
+}
+
+// tmCyclesOfSecs returns the number of cycles to move the time ut, in seconds
+// since the epoch, by.
+func tmCyclesOfSecs(ut int64) int64 {
+	switch {
+	case ut > tmFarSecs:
+		return ut/tmCycleSecs - 20
+	case ut < -tmFarSecs:
+		return floorDiv(ut, tmCycleSecs) + 21
+	}
+	return 0
+}
+
+func floorDiv(a, b int64) int64 {
+	q := a / b
+	if a%b != 0 && (a < 0) != (b < 0) {
+		q--
+	}
+	return q
+}
+
+func floorMod(a, b int64) int64 { return a - floorDiv(a, b)*b }
 
 // localtimeTm writes the local time at ut seconds since the epoch to tm, as
 // localtime_r does. If the time cannot be represented, because it is outside
@@ -2293,9 +2354,10 @@ func Xmktime(t *TLS, ptm uintptr) (r time.Time_t) {
 func localtimeTm(t *TLS, ut int64, tm *time.Tm) bool {
 	const max = math.MaxInt32 * 31622400 // as musl's __secs_to_tm
 	if ut >= -max && ut <= max {
-		tt := gotime.Unix(ut, 0).In(getLocalLocation())
-		if y := int64(tt.Year()) - 1900; y == int64(int32(y)) {
-			setTm(tm, tt)
+		k := tmCyclesOfSecs(ut)
+		tt := gotime.Unix(ut-k*tmCycleSecs, 0).In(getLocalLocation())
+		if y := int64(tt.Year()) + k*tmCycleYears - 1900; y == int64(int32(y)) {
+			setTm(tm, tt, k)
 			return true
 		}
 	}
@@ -2306,16 +2368,16 @@ func localtimeTm(t *TLS, ut int64, tm *time.Tm) bool {
 	return false
 }
 
-// setTm writes the broken-down time tt to tm, including the zone fields where
-// this struct tm has them. The year of tt must fit tm_year.
-func setTm(tm *time.Tm, tt gotime.Time) {
+// setTm writes the broken-down time tt, k cycles later, to tm, including the
+// zone fields where this struct tm has them. The year must fit tm_year.
+func setTm(tm *time.Tm, tt gotime.Time, k int64) {
 	name, off := tt.Zone()
 	tm.Ftm_sec = int32(tt.Second())
 	tm.Ftm_min = int32(tt.Minute())
 	tm.Ftm_hour = int32(tt.Hour())
 	tm.Ftm_mday = int32(tt.Day())
 	tm.Ftm_mon = int32(tt.Month() - 1)
-	tm.Ftm_year = int32(tt.Year() - 1900)
+	tm.Ftm_year = int32(int64(tt.Year()) + k*tmCycleYears - 1900)
 	tm.Ftm_wday = int32(tt.Weekday())
 	tm.Ftm_yday = int32(tt.YearDay() - 1)
 	tm.Ftm_isdst = Bool32(tt.IsDST())
