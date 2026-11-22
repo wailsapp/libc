@@ -88,4 +88,39 @@ func TestMktime(t *testing.T) {
 	if r := Xmktime(tls, ptm); r != -1 || *errnop != errno.EOVERFLOW {
 		t.Errorf("mktime(tm_year INT_MAX, tm_mon 12) = %v, errno %v; want -1, EOVERFLOW (%v)", r, *errnop, errno.EOVERFLOW)
 	}
+
+	// Lua's files.lua: the last second of tm_year INT_MAX is the maximum, the
+	// next one is too much. A 32-bit time_t holds neither. Ask mktime rather
+	// than time.Time_t, which is 32 bits on linux/386 where musl's time_t is not.
+	*tm = time.Tm{Ftm_year: 200, Ftm_mday: 1, Ftm_isdst: -1}
+	wide := Xmktime(tls, ptm) != -1
+	last := time.Tm{Ftm_year: 1<<31 - 1, Ftm_mon: 11, Ftm_mday: 31, Ftm_hour: 23, Ftm_min: 59, Ftm_sec: 59, Ftm_isdst: -1}
+	*tm = last
+	*errnop = 0
+	switch r := Xmktime(tls, ptm); {
+	case wide && (r == -1 || tm.Ftm_year != last.Ftm_year || tm.Ftm_mon != 11 || tm.Ftm_mday != 31 || tm.Ftm_sec != 59):
+		t.Errorf("mktime(last second of tm_year INT_MAX) = %v, errno %v, tm %+v", r, *errnop, *tm)
+	case !wide && (r != -1 || *errnop != errno.EOVERFLOW):
+		t.Errorf("mktime(last second of tm_year INT_MAX), 32-bit time_t = %v, errno %v; want -1, EOVERFLOW", r, *errnop)
+	}
+	*tm = last
+	tm.Ftm_sec = 60
+	*errnop = 0
+	if r := Xmktime(tls, ptm); r != -1 || *errnop != errno.EOVERFLOW || tm.Ftm_sec != 60 {
+		t.Errorf("mktime(one second past tm_year INT_MAX) = %v, errno %v, tm_sec %v; want -1, EOVERFLOW, tm unchanged", r, *errnop, tm.Ftm_sec)
+	}
+
+	// Lua's files.lua: os.date("%Y", 2^60) must fail, 2^60 s is past tm_year.
+	if wide {
+		tp := Xmalloc(tls, 8)
+		defer Xfree(tls, tp)
+		*(*int64)(unsafe.Pointer(tp)) = 1 << 60
+		*errnop = 0
+		if r := Xlocaltime_r(tls, tp, ptm); r != 0 || *errnop != errno.EOVERFLOW {
+			t.Errorf("localtime_r(2^60) = %#x, errno %v; want NULL, EOVERFLOW (%v)", r, *errnop, errno.EOVERFLOW)
+		}
+		if r := Xlocaltime(tls, tp); r != 0 {
+			t.Errorf("localtime(2^60) = %#x, want NULL", r)
+		}
+	}
 }

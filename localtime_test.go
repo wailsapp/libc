@@ -137,3 +137,32 @@ func BenchmarkLocaltime(b *testing.B) {
 		})
 	}
 }
+
+// localtime_r and mktime point tm_zone at the zone abbreviation, as the
+// system libcs do; it was NULL before.
+func TestLocaltimeZoneName(t *testing.T) {
+	for _, test := range []struct {
+		ts   int64
+		want string
+	}{
+		{1705312800, "CET"},  // 2024-01-15 10:00 UTC
+		{1720000000, "CEST"}, // 2024-07-03 09:46:40 UTC
+	} {
+		withTZ(t, "CET-1CEST,M3.5.0,M10.5.0/3", func(tls *TLS, tp, tm uintptr) {
+			*(*int64)(unsafe.Pointer(tp)) = test.ts
+			if Xlocaltime_r(tls, tp, tm) == 0 {
+				t.Fatalf("localtime_r(%d) failed", test.ts)
+			}
+
+			if p := (*time.Tm)(unsafe.Pointer(tm)).Ftm_zone; p == 0 || GoString(p) != test.want {
+				t.Errorf("localtime_r(%d): tm_zone %#x %q, want %q", test.ts, p, GoString(p), test.want)
+			}
+			(*time.Tm)(unsafe.Pointer(tm)).Ftm_zone = 0
+			(*time.Tm)(unsafe.Pointer(tm)).Ftm_isdst = -1
+			Xmktime(tls, tm)
+			if p := (*time.Tm)(unsafe.Pointer(tm)).Ftm_zone; p == 0 || GoString(p) != test.want {
+				t.Errorf("mktime of localtime_r(%d): tm_zone %#x %q, want %q", test.ts, p, GoString(p), test.want)
+			}
+		})
+	}
+}

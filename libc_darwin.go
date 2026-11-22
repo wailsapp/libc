@@ -567,42 +567,20 @@ func Xchdir(t *TLS, path uintptr) int32 {
 var localtime time.Tm
 
 // struct tm *localtime(const time_t *timep);
-func Xlocaltime(_ *TLS, timep uintptr) uintptr {
-	loc := getLocalLocation()
-	ut := *(*time.Time_t)(unsafe.Pointer(timep))
-	t := gotime.Unix(int64(ut), 0).In(loc)
-	localtime.Ftm_sec = int32(t.Second())
-	localtime.Ftm_min = int32(t.Minute())
-	localtime.Ftm_hour = int32(t.Hour())
-	localtime.Ftm_mday = int32(t.Day())
-	localtime.Ftm_mon = int32(t.Month() - 1)
-	localtime.Ftm_year = int32(t.Year() - 1900)
-	localtime.Ftm_wday = int32(t.Weekday())
-	localtime.Ftm_yday = int32(t.YearDay() - 1)
-	localtime.Ftm_isdst = Bool32(isTimeDST(t))
-	_, off := t.Zone()
-	localtime.Ftm_gmtoff = int64(off)
-	localtime.Ftm_zone = 0
+func Xlocaltime(t *TLS, timep uintptr) uintptr {
+	if !localtimeTm(t, int64(*(*time.Time_t)(unsafe.Pointer(timep))), &localtime) {
+		return 0
+	}
+
 	return uintptr(unsafe.Pointer(&localtime))
 }
 
 // struct tm *localtime_r(const time_t *timep, struct tm *result);
-func Xlocaltime_r(_ *TLS, timep, result uintptr) uintptr {
-	loc := getLocalLocation()
-	ut := *(*time_t)(unsafe.Pointer(timep))
-	t := gotime.Unix(int64(ut), 0).In(loc)
-	(*time.Tm)(unsafe.Pointer(result)).Ftm_sec = int32(t.Second())
-	(*time.Tm)(unsafe.Pointer(result)).Ftm_min = int32(t.Minute())
-	(*time.Tm)(unsafe.Pointer(result)).Ftm_hour = int32(t.Hour())
-	(*time.Tm)(unsafe.Pointer(result)).Ftm_mday = int32(t.Day())
-	(*time.Tm)(unsafe.Pointer(result)).Ftm_mon = int32(t.Month() - 1)
-	(*time.Tm)(unsafe.Pointer(result)).Ftm_year = int32(t.Year() - 1900)
-	(*time.Tm)(unsafe.Pointer(result)).Ftm_wday = int32(t.Weekday())
-	(*time.Tm)(unsafe.Pointer(result)).Ftm_yday = int32(t.YearDay() - 1)
-	(*time.Tm)(unsafe.Pointer(result)).Ftm_isdst = Bool32(isTimeDST(t))
-	_, off := t.Zone()
-	(*time.Tm)(unsafe.Pointer(result)).Ftm_gmtoff = int64(off)
-	(*time.Tm)(unsafe.Pointer(result)).Ftm_zone = 0
+func Xlocaltime_r(t *TLS, timep, result uintptr) uintptr {
+	if !localtimeTm(t, int64(*(*time_t)(unsafe.Pointer(timep))), (*time.Tm)(unsafe.Pointer(result))) {
+		return 0
+	}
+
 	return result
 }
 
@@ -3518,9 +3496,9 @@ func Xopenpty(t *TLS, amaster, aslave, name, termp, winp uintptr) int32 {
 	return 0
 }
 
-// tmSetZone sets the zone fields of tm for a time at off seconds east of UTC,
-// as localtime_r does.
-func tmSetZone(tm *time.Tm, off int) {
+// tmSetZone sets the zone fields of tm for a time in the zone abbreviated name,
+// off seconds east of UTC.
+func tmSetZone(tm *time.Tm, name string, off int) {
 	tm.Ftm_gmtoff = int64(off)
-	tm.Ftm_zone = 0
+	tm.Ftm_zone = tzAbbrev(name)
 }

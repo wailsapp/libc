@@ -210,19 +210,11 @@ func Xlocaltime(t *TLS, timep uintptr) uintptr {
 }
 
 // struct tm *localtime_r(const time_t *timep, struct tm *result);
-func Xlocaltime_r(_ *TLS, timep, result uintptr) uintptr {
-	loc := getLocalLocation()
-	ut := *(*types.Time_t)(unsafe.Pointer(timep))
-	t := time.Unix(int64(ut), 0).In(loc)
-	(*ctime.Tm)(unsafe.Pointer(result)).Ftm_sec = int32(t.Second())
-	(*ctime.Tm)(unsafe.Pointer(result)).Ftm_min = int32(t.Minute())
-	(*ctime.Tm)(unsafe.Pointer(result)).Ftm_hour = int32(t.Hour())
-	(*ctime.Tm)(unsafe.Pointer(result)).Ftm_mday = int32(t.Day())
-	(*ctime.Tm)(unsafe.Pointer(result)).Ftm_mon = int32(t.Month() - 1)
-	(*ctime.Tm)(unsafe.Pointer(result)).Ftm_year = int32(t.Year() - 1900)
-	(*ctime.Tm)(unsafe.Pointer(result)).Ftm_wday = int32(t.Weekday())
-	(*ctime.Tm)(unsafe.Pointer(result)).Ftm_yday = int32(t.YearDay() - 1)
-	(*ctime.Tm)(unsafe.Pointer(result)).Ftm_isdst = Bool32(isTimeDST(t))
+func Xlocaltime_r(t *TLS, timep, result uintptr) uintptr {
+	if !localtimeTm(t, int64(*(*types.Time_t)(unsafe.Pointer(timep))), (*ctime.Tm)(unsafe.Pointer(result))) {
+		return 0
+	}
+
 	return result
 }
 
@@ -2167,4 +2159,4 @@ func Xpthread_mutexattr_settype(tls *TLS, a uintptr, type1 int32) int32 {
 
 // tmSetZone would set the zone fields of tm, which this struct tm does not
 // have.
-func tmSetZone(tm *ctime.Tm, off int) {}
+func tmSetZone(tm *ctime.Tm, name string, off int) {}

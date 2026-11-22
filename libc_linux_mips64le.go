@@ -769,4 +769,4 @@ func Xstrerror_r(t *TLS, errnum int32, buf uintptr, buflen size_t) int32 {
 
 // tmSetZone would set the zone fields of tm, which this struct tm does not
 // have.
-func tmSetZone(tm *time.Tm, off int) {}
+func tmSetZone(tm *time.Tm, name string, off int) {}

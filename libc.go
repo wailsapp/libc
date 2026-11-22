@@ -2282,7 +2282,34 @@ func Xmktime(t *TLS, ptm uintptr) (r time.Time_t) {
 		return -1
 	}
 
-	_, off := tt.Zone()
+	setTm(tm, tt)
+	return time.Time_t(u)
+}
+
+// localtimeTm writes the local time at ut seconds since the epoch to tm, as
+// localtime_r does. If the time cannot be represented, because it is outside
+// the range musl accepts or its year does not fit tm_year, it writes nothing,
+// sets EOVERFLOW unless t is nil, and returns false.
+func localtimeTm(t *TLS, ut int64, tm *time.Tm) bool {
+	const max = math.MaxInt32 * 31622400 // as musl's __secs_to_tm
+	if ut >= -max && ut <= max {
+		tt := gotime.Unix(ut, 0).In(getLocalLocation())
+		if y := int64(tt.Year()) - 1900; y == int64(int32(y)) {
+			setTm(tm, tt)
+			return true
+		}
+	}
+
+	if t != nil {
+		t.setErrno(errno.EOVERFLOW)
+	}
+	return false
+}
+
+// setTm writes the broken-down time tt to tm, including the zone fields where
+// this struct tm has them. The year of tt must fit tm_year.
+func setTm(tm *time.Tm, tt gotime.Time) {
+	name, off := tt.Zone()
 	tm.Ftm_sec = int32(tt.Second())
 	tm.Ftm_min = int32(tt.Minute())
 	tm.Ftm_hour = int32(tt.Hour())
@@ -2292,8 +2319,28 @@ func Xmktime(t *TLS, ptm uintptr) (r time.Time_t) {
 	tm.Ftm_wday = int32(tt.Weekday())
 	tm.Ftm_yday = int32(tt.YearDay() - 1)
 	tm.Ftm_isdst = Bool32(tt.IsDST())
-	tmSetZone(tm, off)
-	return time.Time_t(u)
+	tmSetZone(tm, name, off)
+}
+
+var (
+	tzAbbrevMu sync.Mutex
+	tzAbbrevs  = map[string][]byte{}
+)
+
+// tzAbbrev returns the zone abbreviation s as a C string for tm_zone. Like the
+// system libcs, it keeps one copy of each abbreviation for the life of the
+// process. The copies are Go memory that the map keeps alive.
+func tzAbbrev(s string) uintptr {
+	tzAbbrevMu.Lock()
+
+	defer tzAbbrevMu.Unlock()
+
+	b, ok := tzAbbrevs[s]
+	if !ok {
+		b = append([]byte(s), 0)
+		tzAbbrevs[s] = b
+	}
+	return uintptr(unsafe.Pointer(&b[0]))
 }
 
 // mktimeOtherOffset returns the instant at which the wall clock shows what it
