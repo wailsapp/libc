@@ -2271,6 +2271,17 @@ func Xmktime(t *TLS, ptm uintptr) (r time.Time_t) {
 		trc("t=%v ptm=%v, (%v:)", t, ptm, origin(2))
 		defer func() { trc("-> %v", r) }()
 	}
+	u, ok := mktime(t, ptm, unsafe.Sizeof(time.Time_t(0)) == 4)
+	if !ok {
+		return -1
+	}
+
+	return time.Time_t(u)
+}
+
+// mktime does the work of mktime for a time_t of 32 bits if time32 is set, else
+// of 64 bits.
+func mktime(t *TLS, ptm uintptr, time32 bool) (int64, bool) {
 	tm := (*time.Tm)(unsafe.Pointer(ptm))
 	// time.Date would normalize the fields too, but in int, which has 32 bits on
 	// 386 and arm, where tm_year INT_MAX and the carries would wrap.
@@ -2289,13 +2300,13 @@ func Xmktime(t *TLS, ptm uintptr) (r time.Time_t) {
 		tt = mktimeOtherOffset(tt, tm.Ftm_isdst > 0)
 	}
 	u := tt.Unix() + k*tmCycleSecs
-	if y := int64(tt.Year()) + k*tmCycleYears - 1900; y != int64(int32(y)) || int64(time.Time_t(u)) != u {
+	if y := int64(tt.Year()) + k*tmCycleYears - 1900; y != int64(int32(y)) || time32 && u != int64(int32(u)) {
 		t.setErrno(errno.EOVERFLOW)
-		return -1
+		return -1, false
 	}
 
 	setTm(tm, tt, k)
-	return time.Time_t(u)
+	return u, true
 }
 
 // Go's time.Date takes, and Time.Year returns, the year as an int, which has
