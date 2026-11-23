@@ -19,7 +19,9 @@ import (
 	"golang.org/x/sys/windows"
 	"modernc.org/libc/errno"
 	"modernc.org/libc/stdio"
+	"modernc.org/libc/sys/types"
 	"modernc.org/libc/time"
+	"modernc.org/libc/unistd"
 )
 
 // The expected values come from the UCRT (ucrtbase.dll), probed on Windows 11
@@ -468,5 +470,311 @@ func TestCrtAbort(t *testing.T) {
 	out, _ := cmd.CombinedOutput()
 	if code := cmd.ProcessState.ExitCode(); code != 3 || !strings.Contains(string(out), "Assertion failed: 1 == 2, file f.c, line 7\n") {
 		t.Errorf("exit code %v, output %q", code, out)
+	}
+}
+
+// crtFile returns a function that reads the file name as the system has it.
+func crtFile(t *testing.T, name string) func() string {
+	return func() string {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return string(b)
+	}
+}
+
+// files.lua's "testing buffers": a full buffer keeps the output until fflush
+// or fclose, no buffer writes it at once, a line buffer at a newline.
+func TestCrtBufferModes(t *testing.T) {
+	tls := crtTLS(t)
+	name := filepath.Join(t.TempDir(), "f")
+	fn := crtCString(t, name)
+	content := crtFile(t, name)
+	f := Xfopen(tls, fn, crtCString(t, "w"))
+	if f == 0 {
+		t.Fatalf("fopen: errno %v", crtErrno(tls))
+	}
+
+	if Xsetvbuf(tls, f, 0, stdio.X_IOFBF, 2000) != 0 {
+		t.Fatal("setvbuf _IOFBF")
+	}
+
+	Xfputs(tls, crtCString(t, "x"), f)
+	if g := content(); g != "" {
+		t.Errorf("a full buffer wrote %q before fflush", g)
+	}
+
+	if Xfflush(tls, f) != 0 || content() != "x" {
+		t.Errorf("after fflush: %q", content())
+	}
+
+	if Xsetvbuf(tls, f, 0, stdio.X_IONBF, 0) != 0 {
+		t.Fatal("setvbuf _IONBF")
+	}
+
+	Xfputs(tls, crtCString(t, "y"), f)
+	if g := content(); g != "xy" {
+		t.Errorf("no buffer: %q, want \"xy\"", g)
+	}
+
+	if Xsetvbuf(tls, f, 0, stdio.X_IOLBF, 100) != 0 {
+		t.Fatal("setvbuf _IOLBF")
+	}
+
+	Xfputs(tls, crtCString(t, "z"), f)
+	if g := content(); g != "xy" {
+		t.Errorf("a line buffer wrote %q before the newline", g)
+	}
+
+	Xfputc(tls, '\n', f)
+	Xfputs(tls, crtCString(t, "w"), f)
+	if g := content(); g != "xyz\n" {
+		t.Errorf("a line buffer at the newline: %q, want \"xyz\\n\"", g)
+	}
+
+	if Xfclose(tls, f) != 0 || content() != "xyz\nw" {
+		t.Errorf("after fclose: %q", content())
+	}
+
+	// A stream is fully buffered from the start, and output larger than
+	// the buffer is written at once.
+	f = Xfopen(tls, fn, crtCString(t, "a"))
+	Xfputs(tls, crtCString(t, "v"), f)
+	if g := content(); g != "xyz\nw" {
+		t.Errorf("a new stream wrote %q before fflush", g)
+	}
+
+	big := strings.Repeat("0123456789", 500)
+	if n := Xfwrite(tls, crtCString(t, big), 1, types.Size_t(len(big)), f); int(n) != len(big) || content() != "xyz\nwv"+big {
+		t.Errorf("fwrite of %v bytes: %v, the file has %v bytes", len(big), n, len(content()))
+	}
+
+	Xfclose(tls, f)
+	f = Xfopen(tls, fn, crtCString(t, "w"))
+	Xsetbuf(tls, f, 0)
+	Xfputs(tls, crtCString(t, "u"), f)
+	if g := content(); g != "u" {
+		t.Errorf("setbuf(NULL): %q, want \"u\"", g)
+	}
+
+	crtSetErrno(tls, 0)
+	if r := Xsetvbuf(tls, f, 0, 1, 100); r != -1 || crtErrno(tls) != errno.EINVAL {
+		t.Errorf("setvbuf mode 1: %v, errno %v; want -1, EINVAL", r, crtErrno(tls))
+	}
+
+	crtSetErrno(tls, 0)
+	if r := Xsetvbuf(tls, f, 0, stdio.X_IOFBF, 1); r != -1 || crtErrno(tls) != errno.EINVAL {
+		t.Errorf("setvbuf size 1: %v, errno %v; want -1, EINVAL", r, crtErrno(tls))
+	}
+
+	Xfclose(tls, f)
+}
+
+// Reading through a small buffer: fgetc, ungetc, fread, ftell and fseek keep
+// the position of the reader.
+func TestCrtBufferRead(t *testing.T) {
+	tls := crtTLS(t)
+	name := filepath.Join(t.TempDir(), "f")
+	data := make([]byte, 10000)
+	for i := range data {
+		data[i] = byte(i*7 + i>>8)
+	}
+	if err := os.WriteFile(name, data, 0o666); err != nil {
+		t.Fatal(err)
+	}
+
+	f := Xfopen(tls, crtCString(t, name), crtCString(t, "rb"))
+	if f == 0 {
+		t.Fatalf("fopen: errno %v", crtErrno(tls))
+	}
+
+	defer Xfclose(tls, f)
+	Xsetvbuf(tls, f, 0, stdio.X_IOFBF, 512)
+	for i := 0; i < 5000; i++ {
+		if c := Xfgetc(tls, f); c != int32(data[i]) {
+			t.Fatalf("fgetc #%v = %v, want %v", i, c, data[i])
+		}
+	}
+
+	if n := Xftell(tls, f); n != 5000 {
+		t.Errorf("ftell = %v, want 5000", n)
+	}
+
+	Xungetc(tls, 'Q', f)
+	if n := Xftell(tls, f); n != 4999 {
+		t.Errorf("ftell after ungetc = %v, want 4999", n)
+	}
+
+	if c := Xfgetc(tls, f); c != 'Q' {
+		t.Errorf("fgetc after ungetc = %v, want 'Q'", c)
+	}
+
+	p := tls.Alloc(3000)
+	defer tls.Free(3000)
+	b := unsafe.Slice((*byte)(unsafe.Pointer(p)), 3000)
+	if n := Xfread(tls, p, 1, 3000, f); n != 3000 || string(b) != string(data[5000:8000]) {
+		t.Errorf("fread = %v, the bytes match %v", n, string(b) == string(data[5000:8000]))
+	}
+
+	if Xfseek(tls, f, -100, unistd.SEEK_CUR) != 0 || Xftell(tls, f) != 7900 {
+		t.Errorf("fseek -100 SEEK_CUR: ftell %v, want 7900", Xftell(tls, f))
+	}
+
+	if c := Xfgetc(tls, f); c != int32(data[7900]) {
+		t.Errorf("fgetc after fseek = %v, want %v", c, data[7900])
+	}
+
+	if n := Xfread(tls, p, 1, 3000, f); n != 2099 || Xfeof(tls, f) == 0 || Xferror(tls, f) != 0 || string(b[:n]) != string(data[7901:]) {
+		t.Errorf("fread to the end = %v, feof %v, ferror %v; want 2099, EOF", n, Xfeof(tls, f), Xferror(tls, f))
+	}
+
+	Xrewind(tls, f)
+	if c := Xfgetc(tls, f); c != int32(data[0]) || Xfeof(tls, f) != 0 {
+		t.Errorf("fgetc after rewind = %v, feof %v", c, Xfeof(tls, f))
+	}
+}
+
+// Switching between reading and writing an update stream keeps the position.
+func TestCrtBufferUpdate(t *testing.T) {
+	tls := crtTLS(t)
+	name := filepath.Join(t.TempDir(), "f")
+	content := crtFile(t, name)
+	f := Xfopen(tls, crtCString(t, name), crtCString(t, "w+"))
+	if f == 0 {
+		t.Fatalf("fopen: errno %v", crtErrno(tls))
+	}
+
+	defer Xfclose(tls, f)
+	Xfputs(tls, crtCString(t, "hello world"), f)
+	if n := Xftell(tls, f); n != 11 || content() != "" {
+		t.Errorf("ftell of buffered output = %v, the file has %q", n, content())
+	}
+
+	Xrewind(tls, f)
+	if g := content(); g != "hello world" {
+		t.Errorf("rewind wrote out %q", g)
+	}
+
+	p := tls.Alloc(4)
+	defer tls.Free(4)
+	if c := Xfgetc(tls, f); c != 'h' || Xfread(tls, p, 1, 4, f) != 4 || string(GoBytes(p, 4)) != "ello" || Xftell(tls, f) != 5 {
+		t.Errorf("reading back: %v %q, ftell %v", c, GoBytes(p, 4), Xftell(tls, f))
+	}
+
+	Xfputc(tls, 'X', f)
+	if c := Xfgetc(tls, f); c != 'w' || Xftell(tls, f) != 7 {
+		t.Errorf("fgetc after fputc = %v, ftell %v; want 'w', 7", c, Xftell(tls, f))
+	}
+
+	if g := content(); g != "helloXworld" {
+		t.Errorf("the file has %q, want \"helloXworld\"", g)
+	}
+}
+
+func TestCrtFflushAll(t *testing.T) {
+	tls := crtTLS(t)
+	dir := t.TempDir()
+	var fs []uintptr
+	var contents []func() string
+	for _, s := range []string{"a", "b"} {
+		name := filepath.Join(dir, s)
+		f := Xfopen(tls, crtCString(t, name), crtCString(t, "w"))
+		if f == 0 {
+			t.Fatalf("fopen: errno %v", crtErrno(tls))
+		}
+
+		defer Xfclose(tls, f)
+		Xfputs(tls, crtCString(t, s), f)
+		fs = append(fs, f)
+		contents = append(contents, crtFile(t, name))
+	}
+	if contents[0]() != "" || contents[1]() != "" {
+		t.Fatal("output written before fflush")
+	}
+
+	if Xfflush(tls, 0) != 0 || contents[0]() != "a" || contents[1]() != "b" {
+		t.Errorf("fflush(NULL): %q %q", contents[0](), contents[1]())
+	}
+}
+
+// exit writes out what the streams buffered, _exit does not. With a buffer on
+// stdout, printf, fputs, puts and putchar all go through it, in order.
+func TestCrtBufferExit(t *testing.T) {
+	if name := os.Getenv("LIBC_TEST_CRT_EXIT"); name != "" {
+		tls := NewTLS()
+		f := Xfopen(tls, mustCString(name), mustCString("w"))
+		Xfputs(tls, mustCString("pending"), f)
+		stdout := X__acrt_iob_func(tls, 1)
+		Xsetvbuf(tls, stdout, 0, stdio.X_IOFBF, 4096)
+		Xprintf(tls, mustCString("a"), 0)
+		Xfputs(tls, mustCString("b"), stdout)
+		Xputs(tls, mustCString("c"))
+		Xputchar(tls, 'd')
+		Xfputs(tls, mustCString("E"), X__acrt_iob_func(tls, 2))
+		if os.Getenv("LIBC_TEST_CRT_EXIT_RAW") != "" {
+			X_exit(tls, 5)
+		}
+
+		Xexit(tls, 4)
+	}
+
+	for _, test := range []struct {
+		raw     bool
+		code    int
+		out     string
+		content string
+	}{
+		{false, 4, "Eabc\nd", "pending"},
+		{true, 5, "E", ""},
+	} {
+		name := filepath.Join(t.TempDir(), "f")
+		cmd := exec.Command(os.Args[0], "-test.run=^TestCrtBufferExit$")
+		cmd.Env = append(os.Environ(), "LIBC_TEST_CRT_EXIT="+name)
+		if test.raw {
+			cmd.Env = append(cmd.Env, "LIBC_TEST_CRT_EXIT_RAW=1")
+		}
+		out, _ := cmd.CombinedOutput()
+		b, _ := os.ReadFile(name)
+		if code := cmd.ProcessState.ExitCode(); code != test.code || string(out) != test.out || string(b) != test.content {
+			t.Errorf("_exit %v: exit code %v, output %q, the file has %q; want %v, %q, %q", test.raw, code, out, b, test.code, test.out, test.content)
+		}
+	}
+}
+
+// The cost of fgetc with and without a buffer, as lua's io.read and io.lines
+// call it.
+func BenchmarkCrtFgetc(b *testing.B) {
+	name := filepath.Join(b.TempDir(), "f")
+	if err := os.WriteFile(name, []byte(strings.Repeat("0123456789abcdef", 4096)), 0o666); err != nil {
+		b.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		name string
+		mode int32
+	}{
+		{"unbuffered", stdio.X_IONBF},
+		{"buffered", stdio.X_IOFBF},
+	} {
+		b.Run(test.name, func(b *testing.B) {
+			tls := NewTLS()
+			defer tls.Close()
+
+			f := Xfopen(tls, mustCString(name), mustCString("rb"))
+			if f == 0 {
+				b.Fatal("fopen")
+			}
+
+			defer Xfclose(tls, f)
+			Xsetvbuf(tls, f, 0, test.mode, streamBufSize)
+			b.SetBytes(1)
+			for range b.N {
+				if Xfgetc(tls, f) < 0 {
+					Xrewind(tls, f)
+				}
+			}
+		})
 	}
 }
