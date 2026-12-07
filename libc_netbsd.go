@@ -7,6 +7,7 @@ package libc // import "modernc.org/libc"
 import (
 	"fmt"
 	"io"
+	"math"
 	mbits "math/bits"
 	"os"
 	"path/filepath"
@@ -1983,4 +1984,11 @@ func Xlink(t *TLS, oldpath, newpath uintptr) int32 {
 	}
 
 	return 0
+}
+
+// int __signbitd(double x);
+//
+// The double member of NetBSD's signbit; see X__signbitf.
+func X__signbitd(t *TLS, x float64) int32 {
+	return int32(math.Float64bits(x) >> 63)
 }

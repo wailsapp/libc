@@ -7,6 +7,7 @@
 package libc // import "modernc.org/libc"
 
 import (
+	"math"
 	"runtime"
 	"sync"
 	"unsafe"
@@ -135,4 +136,18 @@ func Xutimensat(t *TLS, dirfd int32, pathname, times uintptr, flags int32) int32
 	}
 
 	return 0
+}
+
+// signbit(x) of <math.h> calls __signbitf for a float and __signbitl for a long
+// double on all three BSDs. For a double, FreeBSD and OpenBSD call __signbit,
+// NetBSD calls __signbitd.
+
+// int __signbitf(float x);
+func X__signbitf(t *TLS, x float32) int32 {
+	return int32(math.Float32bits(x) >> 31)
+}
+
+// int __signbitl(long double x);
+func X__signbitl(t *TLS, x float64) int32 {
+	return int32(math.Float64bits(x) >> 63)
 }
