@@ -123,3 +123,16 @@ func Xtime(t *TLS, tloc uintptr) types.Time_t {
 	}
 	return types.Time_t(tv.Sec)
 }
+
+// int utimensat(int dirfd, const char *pathname, const struct timespec times[2], int flags);
+func Xutimensat(t *TLS, dirfd int32, pathname, times uintptr, flags int32) int32 {
+	if __ccgo_strace {
+		trc("t=%v dirfd=%v pathname=%v times=%v flags=%v, (%v:)", t, dirfd, pathname, times, flags, origin(2))
+	}
+	if err := unix.UtimesNanoAt(int(dirfd), GoString(pathname), timespecs(times), int(flags)); err != nil {
+		t.setErrno(err)
+		return -1
+	}
+
+	return 0
+}
