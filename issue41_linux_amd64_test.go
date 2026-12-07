@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -39,6 +41,11 @@ func TestIssue41(t *testing.T) {
 			{Code: 0x06, K: retKillProcess},
 		}
 		fprog := unix.SockFprog{Len: uint16(len(prog)), Filter: &prog[0]}
+		// no_new_privs and a filter set by prctl apply only to the calling
+		// thread. Keep this goroutine on that thread, or the libc calls below
+		// can run unfiltered on another one and pass without the fix. The
+		// thread is never unlocked, so it exits with the goroutine.
+		runtime.LockOSThread()
 		if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
 			t.Fatalf("PR_SET_NO_NEW_PRIVS: %v", err)
 		}
@@ -111,5 +118,8 @@ func TestIssue41(t *testing.T) {
 			}
 		}
 		t.Fatalf("child failed: %v\n%s", err, out)
+	}
+	if strings.Contains(string(out), "--- SKIP: TestIssue41") {
+		t.Skipf("child skipped:\n%s", out)
 	}
 }
