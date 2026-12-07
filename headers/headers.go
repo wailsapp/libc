@@ -15,8 +15,8 @@
 //
 // Each target's headers are embedded as a ZIP archive, so a binary carries
 // only its own target's headers, and only if it calls FS. Importing the
-// package costs nothing otherwise. Only linux/amd64 has headers so far; on
-// other targets FS fails.
+// package costs nothing otherwise. Only linux/amd64 and linux/arm64 have
+// headers so far; on other targets FS fails.
 //
 // musl is distributed under the MIT license. Its copyright notice is the file
 // COPYRIGHT in the root of the tree FS returns.
