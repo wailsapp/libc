@@ -279,7 +279,8 @@ func TestGetoptMessages(t *testing.T) {
 }
 
 // inetAtonTests are verified against musl's inet_aton on linux, see
-// TestInetAtonMusl.
+// TestInetAtonMusl. Where the size of unsigned long matters, they follow musl
+// with a 64-bit long: a part that overflows it is rejected.
 var inetAtonTests = []struct {
 	s  string
 	ok bool
@@ -294,6 +295,7 @@ var inetAtonTests = []struct {
 	{"10.1.258", true, [4]byte{10, 1, 1, 2}},
 	{"16909060", true, [4]byte{1, 2, 3, 4}},
 	{"4294967295", true, [4]byte{255, 255, 255, 255}},
+	{"4294967296", false, [4]byte{}},
 	{"0x7f.1", true, [4]byte{127, 0, 0, 1}},
 	{"0X7F.0.0.01", true, [4]byte{127, 0, 0, 1}},
 	{"010.0.0.1", true, [4]byte{8, 0, 0, 1}},
