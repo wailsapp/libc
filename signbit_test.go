@@ -59,9 +59,18 @@ func TestBuiltinSignbit(t *testing.T) {
 			t.Errorf("__builtin_signbitl(%v) = %v, want %v", v.x, g, v.e)
 		}
 	}
-	// A float argument arrives promoted to double.
+	// A float argument arrives promoted to double. The caller promotes it, as
+	// ccgo's float64(f) does, before libc sees it. On riscv64 the conversion
+	// (FCVT.D.S) gives the canonical NaN, which is positive, so the sign of a
+	// NaN can be gone already.
 	for _, v := range signbitfTests {
-		if g := X__builtin_signbitf(tls, float64(math.Float32frombits(v.x))); g != v.e {
+		x := float64(math.Float32frombits(v.x))
+		if math.IsNaN(x) && math.Signbit(x) != (v.e != 0) {
+			t.Logf("__builtin_signbitf(%#x): the float to double conversion lost the sign of the NaN, skipped", v.x)
+			continue
+		}
+
+		if g := X__builtin_signbitf(tls, x); g != v.e {
 			t.Errorf("__builtin_signbitf(%#x) = %v, want %v", v.x, g, v.e)
 		}
 	}
