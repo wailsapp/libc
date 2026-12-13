@@ -339,6 +339,59 @@ func TestFreadPipe(t *testing.T) {
 	}
 }
 
+// TestSeekPipe does on a pipe what SQLite's readfile does on a FIFO: fseek
+// to the end and ftell fail with ESPIPE, rewind, then read the bytes and check
+// ferror. A failed seek leaves the error indicator alone, as in the system
+// libcs, and rewind clears it even when its own seek fails (C11 7.21.9.2).
+func TestSeekPipe(t *testing.T) {
+	tls := NewTLS()
+	defer tls.Close()
+
+	f := Xpopen(tls, mustCString("printf abc"), mustCString("r"))
+	if f == 0 {
+		t.Fatal("popen failed")
+	}
+
+	defer Xpclose(tls, f)
+
+	errnop := (*int32)(unsafe.Pointer(tls.errnop))
+	*errnop = 0
+	if r := Xfseek(tls, f, 0, stdio.SEEK_END); r != -1 || *errnop != errno.ESPIPE {
+		t.Errorf("fseek = %d, errno %d, want -1, ESPIPE", r, *errnop)
+	}
+	if Xferror(tls, f) != 0 {
+		t.Error("ferror is set after a failed fseek")
+	}
+
+	*errnop = 0
+	if r := Xftell(tls, f); r != -1 || *errnop != errno.ESPIPE {
+		t.Errorf("ftell = %d, errno %d, want -1, ESPIPE", r, *errnop)
+	}
+	if Xferror(tls, f) != 0 {
+		t.Error("ferror is set after a failed ftell")
+	}
+
+	file(f).setErr()
+	Xrewind(tls, f)
+	if Xferror(tls, f) != 0 {
+		t.Error("ferror is set after rewind")
+	}
+
+	buf := tls.Alloc(8)
+	defer tls.Free(8)
+
+	n := Xfread(tls, buf, 1, 8, f)
+	if g, e := string(unsafe.Slice((*byte)(unsafe.Pointer(buf)), n)), "abc"; g != e {
+		t.Errorf("fread read %q, want %q", g, e)
+	}
+	if Xferror(tls, f) != 0 {
+		t.Error("ferror is set after fread")
+	}
+	if Xfeof(tls, f) == 0 {
+		t.Error("feof is 0 after a short fread")
+	}
+}
+
 func TestFseekoLarge(t *testing.T) {
 	tls := NewTLS()
 	defer tls.Close()

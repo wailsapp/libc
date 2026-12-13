@@ -9,8 +9,11 @@ package libc // import "modernc.org/libc"
 import (
 	"fmt"
 	"os"
+	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"unsafe"
@@ -84,6 +87,38 @@ func TestSeekdir(t *testing.T) {
 	names2, locs2 := readAll()
 	if !slices.Equal(names, names2) || !slices.Equal(locs, locs2) {
 		t.Fatalf("after rewinddir: %v entries, want the %v before", len(names2), len(names))
+	}
+}
+
+// TestAbortPorts checks that abort kills the process by a signal and writes
+// nothing, as SQLite's writecrash.test needs: Tcl's exec reports "child
+// killed: ..." only when the child's stderr stayed empty. The signal is
+// SIGABRT, except on openbsd, where Xabort cannot reset SIGABRT and sends
+// SIGKILL.
+func TestAbortPorts(t *testing.T) {
+	if os.Getenv("LIBC_TEST_ABORT") != "" {
+		unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{}) // No core file.
+		Xabort(NewTLS())
+		return
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestAbortPorts$")
+	cmd.Env = append(os.Environ(), "LIBC_TEST_ABORT=1")
+	out, err := cmd.CombinedOutput()
+	if cmd.ProcessState == nil {
+		t.Fatal(err)
+	}
+
+	want := syscall.SIGABRT
+	if runtime.GOOS == "openbsd" {
+		want = syscall.SIGKILL
+	}
+	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); !ok || !ws.Signaled() || ws.Signal() != want {
+		t.Fatalf("%v, want killed by %v\n%s", cmd.ProcessState, want, out)
+	}
+
+	if len(out) != 0 {
+		t.Fatalf("the child wrote %q, want nothing", out)
 	}
 }
 
