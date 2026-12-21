@@ -23,10 +23,28 @@ import (
 // COPYRIGHT, so that the archive cannot go stale when the generator rewrites
 // the tree.
 func TestFS(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		testSDKFS(t)
+		return
+	}
+
+	if _, _, err := SDK(); err == nil {
+		t.Error("SDK succeeded on a target whose headers are not an installed SDK")
+	}
+
+	if _, _, err := Compiler(); err == nil {
+		t.Error("Compiler succeeded on a target whose headers are not an installed compiler's")
+	}
+
+	compilerFS, compilerErr := CompilerFS()
 	fsys, err := FS()
 	if archive == "" {
 		if err == nil {
 			t.Fatal("FS succeeded on a target without headers")
+		}
+
+		if compilerErr == nil {
+			t.Fatal("CompilerFS succeeded on a target without headers")
 		}
 
 		t.Skipf("no headers for %s/%s", runtime.GOOS, runtime.GOARCH)
@@ -38,6 +56,25 @@ func TestFS(t *testing.T) {
 
 	if err := fstest.TestFS(fsys, "COPYRIGHT", "stdio.h", "bits/alltypes.h", "sys/types.h"); err != nil {
 		t.Fatal(err)
+	}
+
+	// FS has the compiler's headers, CompilerFS is empty.
+	if compilerErr != nil {
+		t.Fatal(compilerErr)
+	}
+
+	if err := fstest.TestFS(compilerFS); err != nil {
+		t.Fatal(err)
+	}
+
+	if entries, err := fs.ReadDir(compilerFS, "."); err != nil || len(entries) != 0 {
+		t.Fatalf("CompilerFS: %v entries, %v", len(entries), err)
+	}
+
+	for _, name := range []string{"stddef.h", "stdarg.h", "stdbool.h", "float.h", "limits.h", "stdint.h"} {
+		if _, err := fs.Stat(fsys, name); err != nil {
+			t.Errorf("FS: %v", err)
+		}
 	}
 
 	root := filepath.Join("..", "include", runtime.GOOS, runtime.GOARCH)
