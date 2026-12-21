@@ -42,6 +42,21 @@ TEXT write<>(SB),NOSPLIT,$0-40
 	MOVQ AX, ret+32(FP)
 	RET
 
+TEXT writeI<>(SB),NOSPLIT,$0-36
+	MOVLQSX n+24(FP), AX
+	ADDQ AX, ·N(SB)
+	MOVL AX, ret+32(FP)
+	RET
+
+TEXT seek64<>(SB),NOSPLIT,$0-40
+	MOVQ cookie+8(FP), AX
+	MOVQ AX, ·Got(SB)
+	MOVQ off+16(FP), AX
+	MOVLQSX whence+24(FP), BX
+	ADDQ BX, AX
+	MOVQ AX, ret+32(FP)
+	RET
+
 TEXT seek<>(SB),NOSPLIT,$0-36
 	MOVL $-1, ret+32(FP)
 	RET
@@ -74,6 +89,16 @@ TEXT ·storePAddr(SB),NOSPLIT,$0-8
 
 TEXT ·entryAddr(SB),NOSPLIT,$0-8
 	LEAQ entry<>(SB), AX
+	MOVQ AX, ret+0(FP)
+	RET
+
+TEXT ·writeIAddr(SB),NOSPLIT,$0-8
+	LEAQ writeI<>(SB), AX
+	MOVQ AX, ret+0(FP)
+	RET
+
+TEXT ·seek64Addr(SB),NOSPLIT,$0-8
+	LEAQ seek64<>(SB), AX
 	MOVQ AX, ret+0(FP)
 	RET
 

@@ -15,6 +15,8 @@ var (
 	Write    = writeAddr()    // ssize_t f(void *cookie, char *buf, size_t n): N += n, return n.
 	Seek     = seekAddr()     // int f(void *cookie, off_t *off, int whence): return -1.
 	Close    = closeAddr()    // int f(void *cookie): Got = cookie, return 0.
+	WriteI   = writeIAddr()   // int f(void *cookie, char *buf, int n): N += n, return n.
+	Seek64   = seek64Addr()   // int64_t f(void *cookie, int64_t off, int whence): Got = cookie, return off+whence.
 	Cmp      = cmpAddr()      // int f(const void *a, const void *b): compares the int64s *a and *b.
 
 	Got int64
@@ -46,6 +48,10 @@ func entryAddr() uintptr
 func writeAddr() uintptr
 
 func seekAddr() uintptr
+
+func writeIAddr() uintptr
+
+func seek64Addr() uintptr
 
 func closeAddr() uintptr
 

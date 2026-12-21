@@ -57,6 +57,23 @@ TEXT seek<>(SB),NOSPLIT,$0-36
 	MOVW R0, ret+32(FP)
 	RET
 
+TEXT writeI<>(SB),NOSPLIT,$0-36
+	MOVW n+24(FP), R0
+	MOVD ·N(SB), R1
+	ADD R0, R1
+	MOVD R1, ·N(SB)
+	MOVW R0, ret+32(FP)
+	RET
+
+TEXT seek64<>(SB),NOSPLIT,$0-40
+	MOVD cookie+8(FP), R0
+	MOVD R0, ·Got(SB)
+	MOVD off+16(FP), R0
+	MOVW whence+24(FP), R1
+	ADD R1, R0
+	MOVD R0, ret+32(FP)
+	RET
+
 TEXT close<>(SB),NOSPLIT,$0-20
 	MOVD cookie+8(FP), R0
 	MOVD R0, ·Got(SB)
@@ -95,6 +112,16 @@ TEXT ·writeAddr(SB),NOSPLIT,$0-8
 
 TEXT ·seekAddr(SB),NOSPLIT,$0-8
 	MOVD $seek<>(SB), R0
+	MOVD R0, ret+0(FP)
+	RET
+
+TEXT ·writeIAddr(SB),NOSPLIT,$0-8
+	MOVD $writeI<>(SB), R0
+	MOVD R0, ret+0(FP)
+	RET
+
+TEXT ·seek64Addr(SB),NOSPLIT,$0-8
+	MOVD $seek64<>(SB), R0
 	MOVD R0, ret+0(FP)
 	RET
 

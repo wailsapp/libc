@@ -178,3 +178,36 @@ func TestABI0PthreadKey(t *testing.T) {
 		t.Errorf("destructors %#x, expected one func value with the ABI0 entry %#x", d, abi0test.StoreP)
 	}
 }
+
+// TestABI0Funopen writes to a stream that funopen made of ABI0 functions,
+// asks it for its position and closes it.
+func TestABI0Funopen(t *testing.T) {
+	tls := NewTLS()
+
+	defer tls.Close()
+
+	abi0test.Got, abi0test.N = 0, 0
+	f := Yfunopen(tls, 555, 0, abi0test.WriteI, abi0test.Seek64, abi0test.Close)
+	if f == 0 {
+		t.Fatal("funopen failed")
+	}
+
+	Xfputs(tls, mustCString("hello"), f)
+	if g, e := abi0test.N, int64(5); g != e {
+		t.Errorf("wrote %d bytes, expected %d", g, e)
+	}
+
+	// Seek64 returns off+whence: 0+SEEK_CUR.
+	if g, e := Xftell(tls, f), long(1); g != e {
+		t.Errorf("ftell %d, expected %d", g, e)
+	}
+
+	abi0test.Got = 0
+	if rc := Xfclose(tls, f); rc != 0 {
+		t.Errorf("fclose: %d", rc)
+	}
+
+	if g, e := abi0test.Got, int64(555); g != e {
+		t.Errorf("close got cookie %d, expected %d", g, e)
+	}
+}
