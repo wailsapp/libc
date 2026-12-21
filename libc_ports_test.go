@@ -234,6 +234,87 @@ func TestFlockfile(t *testing.T) {
 	Xfunlockfile(a, f)
 }
 
+// TestReleaseFileLocks unwinds a C thread that holds flockfile locks, one of
+// them several times, by a panic. Another thread waits for one of the FILEs.
+// ReleaseFileLocks releases both FILEs and wakes the waiter, but leaves the
+// FILE of a third thread alone.
+func TestReleaseFileLocks(t *testing.T) {
+	a := NewTLS()
+	defer a.Close()
+
+	b := NewTLS()
+	defer b.Close()
+
+	c := NewTLS()
+	defer c.Close()
+
+	var files [3]uintptr
+	for i := range files {
+		if files[i] = Xtmpfile(a); files[i] == 0 {
+			t.Fatal("tmpfile failed")
+		}
+
+		defer Xfclose(a, files[i])
+	}
+	f, g, h := files[0], files[1], files[2]
+	Xflockfile(c, h)
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("no panic")
+			}
+		}()
+
+		for range 3 {
+			Xflockfile(a, f)
+		}
+		Xflockfile(a, g)
+		panic("unwind")
+	}()
+
+	locked := make(chan struct{})
+	go func() {
+		Xflockfile(b, f)
+		close(locked)
+	}()
+	select {
+	case <-locked:
+		t.Fatal("flockfile did not wait for the unwound thread")
+	case <-gotime.After(100 * gotime.Millisecond):
+	}
+
+	a.ReleaseFileLocks()
+	select {
+	case <-locked:
+	case <-gotime.After(10 * gotime.Second):
+		t.Fatal("flockfile still waits after ReleaseFileLocks")
+	}
+
+	if Xftrylockfile(a, f) == 0 {
+		t.Fatal("the released thread took the waiter's lock")
+	}
+
+	if Xftrylockfile(b, g) != 0 {
+		t.Fatal("ReleaseFileLocks left the FILE locked")
+	}
+
+	if Xftrylockfile(a, h) == 0 {
+		t.Fatal("ReleaseFileLocks released another thread's FILE")
+	}
+
+	a.ReleaseFileLocks() // Holds nothing.
+	Xfunlockfile(b, f)
+	Xfunlockfile(b, g)
+	Xfunlockfile(c, h)
+	for _, f := range files {
+		if Xftrylockfile(a, f) != 0 {
+			t.Fatal("cannot lock an unlocked FILE")
+		}
+
+		Xfunlockfile(a, f)
+	}
+}
+
 // writeTemp writes s to a new file in dir and returns its path.
 func writeTemp(t *testing.T, dir, name, s string) string {
 	fn := filepath.Join(dir, name)

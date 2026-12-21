@@ -479,17 +479,19 @@ func Xfgetc(t *TLS, stream uintptr) int32 {
 	}
 	f := file(stream)
 	s := f.s()
-	mu := f.mu()
-	mu.Lock()
+	// Deferred, so that a panic unwinding fgetc, such as a fault recovered
+	// under debug.SetPanicOnFault, does not leave the FILE locked.
+	f.mu().Lock()
+
+	defer f.mu().Unlock()
+
 	if s.F_r <= 0 && !f.fill(t) {
-		mu.Unlock()
 		return stdio.EOF
 	}
 
 	s.F_r--
 	c := *(*byte)(unsafe.Pointer(s.F_p))
 	s.F_p++
-	mu.Unlock()
 	return int32(c)
 }
 
@@ -1758,8 +1760,10 @@ func Xfflush(t *TLS, stream uintptr) int32 {
 	// unseekable descriptors.
 	if stream != 0 {
 		file(stream).mu().Lock()
+
+		defer file(stream).mu().Unlock()
+
 		file(stream).unread()
-		file(stream).mu().Unlock()
 	}
 	return 0
 }
