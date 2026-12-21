@@ -1831,6 +1831,7 @@ func Xfclose(t *TLS, stream uintptr) int32 {
 	if dmesgs {
 		dmesg("%v: ok", origin(1))
 	}
+	t.abortUnwound(signal.SIGABRT)
 	return 0
 }
 

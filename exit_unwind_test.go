@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build linux && (amd64 || arm64 || loong64 || ppc64le || s390x || riscv64 || 386 || arm)
+//go:build (linux && (amd64 || arm64 || loong64 || ppc64le || s390x || riscv64 || 386 || arm)) || darwin || freebsd || illumos || netbsd || openbsd
 
 package libc // import "modernc.org/libc"
 
@@ -61,8 +61,8 @@ func processExitHandlers() int {
 
 // exitHooks reports whether the translated _Exit, quick_exit and at_quick_exit
 // of this target call the SetExitUnwind hooks added by the overlays in
-// internal/overlay/musl/src/exit. A target gets them when its ccgo_linux_*.go
-// is regenerated. Until then those functions work as without SetExitUnwind, so
+// internal/overlay/musl/src/exit. A linux target gets them when its
+// ccgo_linux_*.go is regenerated. The hand-written ports always have them. Until then those functions work as without SetExitUnwind, so
 // _Exit and quick_exit would end the test. The probe registers a handler that
 // does nothing, with the process if the hooks are missing.
 var exitHooks = sync.OnceValue(func() bool {
@@ -97,8 +97,15 @@ func expectExit(t *testing.T, g *ExitError, e ExitError) {
 func TestExitUnwind(t *testing.T) {
 	tls := exitUnwindTLS(t)
 	var fds [2]int
-	if err := unix.Pipe2(fds[:], unix.O_CLOEXEC|unix.O_NONBLOCK); err != nil {
+	if err := unix.Pipe(fds[:]); err != nil {
 		t.Fatal(err)
+	}
+
+	for _, fd := range fds {
+		unix.CloseOnExec(fd)
+		if err := unix.SetNonblock(fd, true); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	defer unix.Close(fds[0])

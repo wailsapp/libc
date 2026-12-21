@@ -22,6 +22,19 @@ TEXT ·Yatexit(SB),$24-20
 	MOVW R0, r+16(FP)
 	RET
 
+// func Yat_quick_exit(tls *TLS, function uintptr) (r int32)
+TEXT ·Yat_quick_exit(SB),$24-20
+	GO_ARGS
+	NO_LOCAL_POINTERS
+	MOVD tls+0(FP), R0
+	MOVD R0, 8(RSP)
+	MOVD function+8(FP), R0
+	MOVD R0, 16(RSP)
+	CALL ·yat_quick_exit(SB)
+	MOVW 24(RSP), R0
+	MOVW R0, r+16(FP)
+	RET
+
 // func Ysignal(tls *TLS, signum int32, handler uintptr) (r uintptr)
 TEXT ·Ysignal(SB),$32-32
 	GO_ARGS
