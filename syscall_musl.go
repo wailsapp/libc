@@ -12,6 +12,9 @@ import (
 )
 
 func ___syscall_cp(tls *TLS, n, a, b, c, d, e, f long) long {
+	if r, ok := legacySyscall(n, a, b, c, d, e, f); ok {
+		return r
+	}
 	r1, _, err := (unix.Syscall6(uintptr(n), uintptr(a), uintptr(b), uintptr(c), uintptr(d), uintptr(e), uintptr(f)))
 	if err != 0 {
 		return long(-err)
@@ -21,6 +24,9 @@ func ___syscall_cp(tls *TLS, n, a, b, c, d, e, f long) long {
 }
 
 func X__syscall0(tls *TLS, n long) long {
+	if r, ok := legacySyscall(n, 0, 0, 0, 0, 0, 0); ok {
+		return r
+	}
 	switch n {
 	case __NR_sched_yield:
 		runtime.Gosched()
@@ -36,6 +42,9 @@ func X__syscall0(tls *TLS, n long) long {
 }
 
 func X__syscall1(tls *TLS, n, a1 long) long {
+	if r, ok := legacySyscall(n, a1, 0, 0, 0, 0, 0); ok {
+		return r
+	}
 	r1, _, err := unix.Syscall(uintptr(n), uintptr(a1), 0, 0)
 	if err != 0 {
 		return long(-err)
@@ -45,6 +54,9 @@ func X__syscall1(tls *TLS, n, a1 long) long {
 }
 
 func X__syscall2(tls *TLS, n, a1, a2 long) long {
+	if r, ok := legacySyscall(n, a1, a2, 0, 0, 0, 0); ok {
+		return r
+	}
 	r1, _, err := unix.Syscall(uintptr(n), uintptr(a1), uintptr(a2), 0)
 	if err != 0 {
 		return long(-err)
@@ -54,6 +66,9 @@ func X__syscall2(tls *TLS, n, a1, a2 long) long {
 }
 
 func X__syscall3(tls *TLS, n, a1, a2, a3 long) long {
+	if r, ok := legacySyscall(n, a1, a2, a3, 0, 0, 0); ok {
+		return r
+	}
 	r1, _, err := unix.Syscall(uintptr(n), uintptr(a1), uintptr(a2), uintptr(a3))
 	if err != 0 {
 		return long(-err)
@@ -63,6 +78,9 @@ func X__syscall3(tls *TLS, n, a1, a2, a3 long) long {
 }
 
 func X__syscall4(tls *TLS, n, a1, a2, a3, a4 long) long {
+	if r, ok := legacySyscall(n, a1, a2, a3, a4, 0, 0); ok {
+		return r
+	}
 	r1, _, err := unix.Syscall6(uintptr(n), uintptr(a1), uintptr(a2), uintptr(a3), uintptr(a4), 0, 0)
 	if err != 0 {
 		return long(-err)
@@ -72,6 +90,9 @@ func X__syscall4(tls *TLS, n, a1, a2, a3, a4 long) long {
 }
 
 func X__syscall5(tls *TLS, n, a1, a2, a3, a4, a5 long) long {
+	if r, ok := legacySyscall(n, a1, a2, a3, a4, a5, 0); ok {
+		return r
+	}
 	r1, _, err := unix.Syscall6(uintptr(n), uintptr(a1), uintptr(a2), uintptr(a3), uintptr(a4), uintptr(a5), 0)
 	if err != 0 {
 		return long(-err)
@@ -81,6 +102,9 @@ func X__syscall5(tls *TLS, n, a1, a2, a3, a4, a5 long) long {
 }
 
 func X__syscall6(tls *TLS, n, a1, a2, a3, a4, a5, a6 long) long {
+	if r, ok := legacySyscall(n, a1, a2, a3, a4, a5, a6); ok {
+		return r
+	}
 	r1, _, err := unix.Syscall6(uintptr(n), uintptr(a1), uintptr(a2), uintptr(a3), uintptr(a4), uintptr(a5), uintptr(a6))
 	if err != 0 {
 		return long(-err)
